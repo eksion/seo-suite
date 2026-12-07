@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  repo-hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Required files exist
+        run: |
+          for f in LICENSE README.md NOTICE.md AGENTS.md SECURITY.md CONTRIBUTING.md; do
+            test -f "$f" || { echo "missing $f"; exit 1; }
+          done
+      - name: No private-repo references or secrets-like files
+        run: |
+          if grep -rIn --exclude-dir=.git --exclude-dir=.github "seo-suite-internal" . ; then
+            echo "public repo must not reference the private repo"; exit 1
+          fi
+          if git ls-files | grep -E '(^|/)(\.env(\..*)?|secrets\.enc|key)$'; then
+            echo "secret-like file is tracked"; exit 1
+          fi

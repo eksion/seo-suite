@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+
+# Local SEO project data and credentials must never be committed
+.seo-suite/
+secrets.enc
+key
+.env
+.env.*
