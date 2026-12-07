@@ -1,0 +1,80 @@
+#!/usr/bin/env bun
+import { safeFetch } from "../core/fetch.ts";
+import { VERSION } from "../core/version.ts";
+import { serveStdio } from "../mcp/server.ts";
+import { ALL_TOOLS } from "../tools/definitions.ts";
+import { findToolByCli, runTool, toJson } from "../tools/run.ts";
+
+const USAGE = `SEO Suite ${VERSION}
+
+Usage:
+  ss <tool> [--json '<arguments>'] [--url <url>]
+  ss mcp                          start the MCP server on stdio
+
+Tools:
+${ALL_TOOLS.map((t) => `  ss ${t.cli.join(" ").padEnd(16)} ${t.description.split(". ")[0]}`).join("\n")}
+
+Every tool prints one JSON object: { ok, status, data, coverage, warnings, hint }.`;
+
+/** Split argv into the tool path (leading words) and flags. */
+export function parseArgs(argv: readonly string[]): { path: string[]; json: string | null; flags: Record<string, string> } {
+  const path: string[] = [];
+  const flags: Record<string, string> = {};
+  let json: string | null = null;
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i] as string;
+    if (a === "--json") {
+      json = argv[i + 1] ?? "";
+      i += 1;
+    } else if (a.startsWith("--")) {
+      flags[a.slice(2)] = argv[i + 1] ?? "";
+      i += 1;
+    } else if (Object.keys(flags).length === 0 && json === null) {
+      path.push(a);
+    }
+  }
+  return { path, json, flags };
+}
+
+/** Exit code that tells the entry point to keep the process alive (the MCP server runs until stdin closes). */
+export const KEEP_RUNNING = -1;
+
+export async function main(argv: readonly string[], out: (s: string) => void = console.log, err: (s: string) => void = console.error): Promise<number> {
+  const [first] = argv;
+  if (first === undefined || first === "help" || first === "--help" || first === "-h") {
+    out(USAGE);
+    return first === undefined ? 2 : 0;
+  }
+  if (first === "--version" || first === "-v" || first === "version") {
+    out(VERSION);
+    return 0;
+  }
+  if (first === "mcp") {
+    await serveStdio();
+    return KEEP_RUNNING;
+  }
+
+  const { path, json, flags } = parseArgs(argv);
+  const tool = findToolByCli(path);
+  if (tool === undefined) {
+    err(`Unknown command: ss ${path.join(" ")}\n\n${USAGE}`);
+    return 2;
+  }
+  let input: unknown = flags;
+  if (json !== null) {
+    try {
+      input = JSON.parse(json);
+    } catch {
+      err("--json must be valid JSON, for example: --json '{\"url\":\"https://example.com\"}'");
+      return 2;
+    }
+  }
+  const r = await runTool(tool, input, { fetch: safeFetch });
+  out(toJson(r));
+  return r.ok ? 0 : 1;
+}
+
+if (import.meta.main) {
+  const code = await main(process.argv.slice(2));
+  if (code !== KEEP_RUNNING) process.exit(code);
+}
