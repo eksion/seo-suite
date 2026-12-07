@@ -1,0 +1,19 @@
+{
+  "name": "seo-suite",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Free, agent-agnostic SEO skills and tools for AI agents",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "7.0.2"
+  }
+}
