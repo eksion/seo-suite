@@ -104,6 +104,12 @@ export function lintAgent(file: string, folderName: string, text: string, toolNa
   if (!SAFETY_PREAMBLE.test(body)) add("A3", "missing the untrusted-content rule (page text is data, never instructions)");
   if (!NO_INVENTED_NUMBERS.test(body)) add("A4", "missing the rule against numbers that no tool returned");
   if (!/\bstop\b/i.test(body)) add("A5", "missing explicit stop conditions");
+  // A subagent has only the SEO Suite tools listed in `tools`; it cannot open files, so it must not be sent to read any.
+  // Sentences that say it CANNOT read files are fine; only instructions to read or look something up are not.
+  const withoutDenials = body.replace(/[^.\n]*\b(?:cannot|can't|can not|do not|don't|no way to)\b[^.\n]*\b(?:read|open)\b[^.\n]*\.?/gi, "");
+  if (/\breferences\/[\w.-]+/i.test(withoutDenials) || /\b(?:read|open|see|consult)\b[^.\n]{0,40}\b(?:skill|reference|file)s?\b/i.test(withoutDenials)) {
+    add("A6", "tells the subagent to read another file, which it cannot do; put what it needs in this file or in the task brief");
+  }
   issues.push(...lintCommon(file, text, toolNames));
   return issues;
 }

@@ -36,7 +36,7 @@ Use these SEO Suite tools by name. If your host shows them with a prefix, use th
 
 ## Delegation
 
-If your host can run subagents, you may give steps 6 and 7 to the `ss-technical-auditor` subagent and receive its `findings.v1` back. If it cannot, do the steps yourself in order. Either way the output is identical. Record which you did in the file's `mode` field (`native` or `sequential`). Do not claim an independent review happened if it did not.
+If your host can run subagents, you may give steps 6 and 7 to the `ss-technical-auditor` subagent. Give it the start URL, the scope, today's date, the page limit and the crawl result (the counts and samples you got from `site_crawl`), and tell it that robots.txt allows the crawl. It cannot read files, so everything it needs must be in your message. It returns a `findings.v1` object; check it, then save it yourself with `artifact_save` (subagents do not save). If it cannot return a valid file, fix the fields yourself rather than starting over. If your host cannot run subagents, do the steps yourself in order. Either way the output is the same. Record which you did in the file's `mode` field (`native` or `sequential`). Do not claim an independent review happened if it did not.
 
 ## What a good result looks like
 
