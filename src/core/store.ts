@@ -82,6 +82,17 @@ export interface Store {
 }
 
 const SEGMENT = /^[a-z0-9](?:[a-z0-9._-]{0,78}[a-z0-9])?$/;
+
+/** Files the store manages itself. Generic writers refuse them so no caller can corrupt the project (S2). */
+const RESERVED_NAMES: ReadonlySet<string> = new Set(["project.json", "research-log.jsonl", "connections.json", ".gitignore"]);
+const RESERVED_SUFFIXES: readonly string[] = [".lock", ".tmp"];
+
+/** True when a store-relative name is managed by the store itself and must not be written by callers. */
+export function isReserved(name: string): boolean {
+  const parts = name.split("/");
+  const last = parts[parts.length - 1] ?? "";
+  return parts.length === 1 && RESERVED_NAMES.has(last) || RESERVED_SUFFIXES.some((x) => last.endsWith(x));
+}
 const MAX_DEPTH = 5;
 const GITIGNORE = "# Local data that should not be shared\ncache/\nconnections.json\n";
 
@@ -220,6 +231,10 @@ export async function openStore(opts: OpenOptions): Promise<Store> {
     await assertInside(root, target);
     return target;
   };
+  const resolveForWrite = async (name: string): Promise<string> => {
+    if (isReserved(name)) throw new StoreError("invalid_name", `"${name}" is managed by SEO Suite and cannot be written directly`);
+    return resolve(name);
+  };
   const logFile = path.join(root, "research-log.jsonl");
   const readText = async (name: string): Promise<string | null> => {
     const file = await resolve(name);
@@ -240,7 +255,7 @@ export async function openStore(opts: OpenOptions): Promise<Store> {
     },
     async writeText(name, content) {
       ensureWritable();
-      await writeAtomic(await resolve(name), content);
+      await writeAtomic(await resolveForWrite(name), content);
     },
     async writeArtifact(name, value, validateOpts = {}) {
       ensureWritable();
@@ -249,7 +264,7 @@ export async function openStore(opts: OpenOptions): Promise<Store> {
         const first = violations[0];
         throw new StoreError("validation_failed", `artifact rejected: ${violations.length} problem(s), first: ${first?.rule} at "${first?.path}" (${first?.message})`, violations);
       }
-      await writeAtomic(await resolve(name), `${JSON.stringify(value, null, 2)}\n`);
+      await writeAtomic(await resolveForWrite(name), `${JSON.stringify(value, null, 2)}\n`);
     },
     async appendLog(entry) {
       ensureWritable();

@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { evidence } from "../src/core/evidence.ts";
-import { canonicalJson, checkName, hashInputs, openStore, StoreError, STORE_DIR, type Store } from "../src/core/store.ts";
+import { canonicalJson, checkName, hashInputs, isReserved, openStore, StoreError, STORE_DIR, type Store } from "../src/core/store.ts";
 
 let dir = "";
 beforeEach(async () => {
@@ -100,6 +100,33 @@ describe("names and paths (S10)", () => {
     await fs.symlink(victim, path.join(s.root, "profile.md"));
     expect(await code(s.writeText("profile.md", "pwned"))).toBe("path_escape");
     expect(await fs.readFile(victim, "utf8")).toBe("original");
+  });
+});
+
+describe("managed files cannot be overwritten by callers (S2)", () => {
+  test.each(["project.json", "research-log.jsonl", "connections.json", ".gitignore", "research-log.jsonl.lock", "artifacts/x.lock", "artifacts/x.tmp"])(
+    "writeText and writeArtifact refuse %p",
+    async (name) => {
+      const s = await open();
+      await s.appendLog({ kind: "audit", inputs: { a: 1 }, verdict: "v", artifact: null, sources: [] });
+      const logBefore = await fs.readFile(path.join(s.root, "research-log.jsonl"), "utf8");
+      expect(await code(s.writeText(name, "x"))).toBe("invalid_name");
+      expect(await code(s.writeArtifact(name, { a: "b" }))).toBe("invalid_name");
+      expect(await fs.readFile(path.join(s.root, "research-log.jsonl"), "utf8")).toBe(logBefore);
+      expect((await s.meta()).schema_version).toBe(1);
+    },
+  );
+
+  test("a file with a managed name in a subfolder is a normal file", async () => {
+    const s = await open();
+    await s.writeText("artifacts/project.json", "{}");
+    expect(await s.readText("artifacts/project.json")).toBe("{}");
+  });
+
+  test("the project still opens after refused overwrite attempts", async () => {
+    const s = await open();
+    await s.writeText("project.json", "").catch(() => undefined);
+    expect((await openStore({ projectDir: dir })).readOnly).toBe(false);
   });
 });
 

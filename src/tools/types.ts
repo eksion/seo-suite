@@ -19,6 +19,9 @@ export interface ToolResult<D = unknown> {
 
 export interface ToolDeps {
   readonly fetch: (url: string, options?: import("../core/fetch.ts").FetchOptions) => Promise<import("../core/fetch.ts").FetchResult>;
+  /** The user's project folder; the store lives in `<projectDir>/.seo-suite/`. Defaults to the working directory. */
+  readonly projectDir?: string | undefined;
+  readonly now?: (() => Date) | undefined;
 }
 
 export interface ToolDefinition<S extends z.ZodType = z.ZodType> {
