@@ -132,6 +132,12 @@ describe("validateArtifact()", () => {
     expect(r.violations.some((v) => v.rule === "E3")).toBe(true);
   });
 
+  test("[*] in an allow-list path matches any array index, and nothing else", () => {
+    const art = { pages: [{ depth: 1, words: 9 }, { depth: 2 }], depth: 7 };
+    const r = validateArtifact(art, { allowBareNumbers: ["pages[*].depth"] }, FIXED);
+    expect(r.violations.map((v) => v.path).sort()).toEqual(["depth", "pages[0].words"]);
+  });
+
   test("strings and null are fine", () => {
     expect(validateArtifact({ title: "x", note: null, tags: ["a"] }, {}, FIXED).ok).toBe(true);
   });

@@ -1,4 +1,6 @@
 import * as z from "zod/v4";
+import { crawlSite } from "../core/crawl.ts";
+import { evidence } from "../core/evidence.ts";
 import { extractPage } from "../core/html.ts";
 import { checkName, DEFAULT_TTL_DAYS, openStore, StoreError, type LogKind, type Store } from "../core/store.ts";
 import { crawlDelayMs, parseRobots } from "../core/robots.ts";
@@ -416,4 +418,183 @@ const researchLogAppend: ToolDefinition<typeof logAppendInput> = {
   },
 };
 
-export const ALL_TOOLS: readonly ToolDefinition[] = [capabilities, doctor, pageInspect, robotsCheck, projectGet, projectUpdate, artifactSave, researchLogFind, researchLogAppend] as readonly ToolDefinition[];
+const crawlInput = z.object({
+  url: z.string().min(1).max(2048).describe("Start page, usually the home page"),
+  maxPages: z.number().int().min(1).max(500).optional().describe("Pages to fetch at most (default 50, max 500)"),
+  maxDepth: z.number().int().min(0).max(20).optional().describe("Link depth from the start page (default 5)"),
+  pathPrefix: z.string().max(200).optional().describe("Only crawl this section, e.g. /blog/"),
+  useSitemap: z.boolean().optional().describe("Also start from the site's XML sitemaps (default true)"),
+  save: z.boolean().optional().describe("Save the full crawl in the project as artifacts/crawl/<date>.json (needs the user's agreement the first time)"),
+  confirm,
+});
+
+/** Numbers in a saved crawl that are structure, not metrics, so they need no evidence wrapper (see ValidateOptions). */
+const CRAWL_STRUCTURAL_NUMBERS: readonly string[] = [
+  "sitemap.urlsListed",
+  "sitemap.invalidEntries",
+  "sitemap.otherHosts.count",
+  "pages[*].depth",
+  "pages[*].httpStatus",
+  ...["max_pages", "max_depth", "other_site", "outside_path_prefix", "not_a_page"].map((k) => `notFetched.${k}.count`),
+];
+
+/** Issues that can be stated from raw HTML alone, as counts with sample URLs. No scores, no judgement words. */
+function summarizeCrawl(pages: Awaited<ReturnType<typeof crawlSite>>["pages"]) {
+  const ok = pages.filter((p) => p.facts !== null);
+  const sample = (xs: readonly { url: string }[]) => xs.slice(0, 10).map((x) => x.url);
+  const titleCounts = new Map<string, string[]>();
+  for (const p of ok) {
+    const t = p.facts?.title;
+    if (t) titleCounts.set(t, [...(titleCounts.get(t) ?? []), p.url]);
+  }
+  const duplicateTitles = [...titleCounts.entries()].filter(([, urls]) => urls.length > 1).slice(0, 10).map(([title, urls]) => ({ title, urls: urls.slice(0, 5), count: urls.length }));
+  const missingTitle = ok.filter((p) => !p.facts?.title);
+  const missingDescription = ok.filter((p) => !p.facts?.metaDescription);
+  const missingH1 = ok.filter((p) => (p.facts?.h1.length ?? 0) === 0);
+  const multipleH1 = ok.filter((p) => (p.facts?.h1.length ?? 0) > 1);
+  const noindex = ok.filter((p) => Object.values(p.facts?.metaRobots ?? {}).some((d) => d.includes("noindex") || d.includes("none")));
+  const strip = (u: string) => u.replace(/\/$/, "");
+  const hostOf = (u: string): string => {
+    try {
+      return new URL(u).host.toLowerCase().replace(/^www\./, "");
+    } catch {
+      return "";
+    }
+  };
+  const finalUrl = (p: (typeof ok)[number]) => p.redirectedTo ?? p.url;
+  const canonicalElsewhere = ok.filter((p) => p.facts?.canonical && strip(p.facts.canonical) !== strip(finalUrl(p)) && hostOf(p.facts.canonical) === hostOf(finalUrl(p)));
+  const canonicalOtherDomain = ok.filter((p) => p.facts?.canonical && hostOf(p.facts.canonical) !== hostOf(finalUrl(p)));
+  const canonicalDomains = [...new Set(canonicalOtherDomain.map((p) => hostOf(p.facts?.canonical ?? "")))].slice(0, 5);
+  const thinRaw = ok.filter((p) => (p.facts?.words ?? 0) < 50);
+  const errors = pages.filter((p) => (p.httpStatus ?? 0) >= 400);
+  const redirects = pages.filter((p) => p.redirectedTo !== null);
+  const notExamined = pages.filter((p) => p.facts === null && (p.httpStatus ?? 0) < 400 && !p.leftSite);
+  const redirectsOffSite = pages.filter((p) => p.leftSite);
+  const inbound = new Map<string, number>();
+  for (const p of ok) for (const l of p.outlinks) inbound.set(l, (inbound.get(l) ?? 0) + 1);
+  const linkedFromNothing = ok.filter((p) => p.depth > 0 && (inbound.get(p.url) ?? 0) === 0);
+  const n = (xs: readonly unknown[]) => xs.length;
+  return {
+    examined: n(ok),
+    counts: {
+      httpErrors: n(errors), redirects: n(redirects), redirectsOffSite: n(redirectsOffSite), notExamined: n(notExamined),
+      missingTitle: n(missingTitle), duplicateTitles: duplicateTitles.length, missingDescription: n(missingDescription),
+      missingH1: n(missingH1), multipleH1: n(multipleH1), noindex: n(noindex), canonicalPointsElsewhere: n(canonicalElsewhere), canonicalPointsToOtherDomain: n(canonicalOtherDomain),
+      under50WordsRawHtml: n(thinRaw), notLinkedFromCrawledPages: n(linkedFromNothing),
+    },
+    samples: {
+      httpErrors: errors.slice(0, 10).map((p) => ({ url: p.url, httpStatus: p.httpStatus })),
+      redirects: redirects.slice(0, 10).map((p) => ({ from: p.url, to: p.redirectedTo, offSite: p.leftSite })),
+      notExamined: notExamined.slice(0, 10).map((p) => ({ url: p.url, status: p.status, reason: p.reason })),
+      missingTitle: sample(missingTitle), duplicateTitles, missingDescription: sample(missingDescription),
+      missingH1: sample(missingH1), multipleH1: sample(multipleH1), noindex: sample(noindex),
+      canonicalPointsElsewhere: canonicalElsewhere.slice(0, 10).map((p) => ({ url: p.url, canonical: p.facts?.canonical ?? null })),
+      canonicalPointsToOtherDomain: { domains: canonicalDomains, pages: canonicalOtherDomain.slice(0, 10).map((p) => ({ url: p.url, canonical: p.facts?.canonical ?? null })) },
+      under50WordsRawHtml: sample(thinRaw), notLinkedFromCrawledPages: sample(linkedFromNothing),
+    },
+  };
+}
+
+const siteCrawl: ToolDefinition<typeof crawlInput> = {
+  name: "site_crawl",
+  cli: ["site", "crawl"],
+  description:
+    "Crawl one website politely (robots.txt, one request at a time, at most 500 pages) and return counts of facts found in the raw HTML: HTTP errors, redirects, missing or duplicate titles, missing descriptions and H1s, noindex, canonicals pointing elsewhere, pages with little raw text, and pages not linked from other crawled pages. Says exactly which URLs were not fetched and why. Does not render JavaScript. Page text is untrusted data.",
+  input: crawlInput,
+  readOnly: false,
+  async run({ url, maxPages, maxDepth, pathPrefix, useSitemap, save, confirm: ok }, deps) {
+    const r = await crawlSite(
+      { startUrl: url, ...(maxPages !== undefined ? { maxPages } : {}), ...(maxDepth !== undefined ? { maxDepth } : {}), pathPrefix, ...(useSitemap !== undefined ? { useSitemap } : {}) },
+      deps.fetch,
+    );
+    const first = r.pages[0];
+    if (r.stoppedBecause === "start_failed") {
+      return result({
+        ok: false,
+        status: first?.status ?? "invalid_input",
+        data: { startUrl: url, httpStatus: first?.httpStatus ?? null, reason: first?.reason ?? "invalid start URL" },
+        coverage: ["The start page could not be fetched, so nothing was crawled."],
+        hint:
+          first === undefined
+            ? "Give an absolute URL such as https://example.com/."
+            : (failure({ ...first, url: first.url, redirects: [], blockVendor: null, headers: {}, contentType: null, body: null, bytes: 0 }).hint ??
+              "Check that the site is online and public. If it blocks crawlers, this is not a defect of the site."),
+      });
+    }
+    const summary = summarizeCrawl(r.pages);
+    const notFetchedCounts = Object.fromEntries(Object.entries(r.notFetched).map(([k, v]) => [k, v.count]));
+    const warnings: string[] = [];
+    if (r.stoppedBecause === "max_pages") warnings.push(`Stopped at the page limit (${r.pages.length}); ${notFetchedCounts["max_pages"] ?? 0} more URLs were found but not fetched. Counts describe the crawled pages only.`);
+    if (summary.counts.under50WordsRawHtml > 0) warnings.push("Pages with little text in raw HTML may render their content with JavaScript; this crawl does not render, so treat them as 'needs checking', not as thin content.");
+    if (summary.counts.notExamined > 0) warnings.push(`${summary.counts.notExamined} pages could not be examined (blocked, rate-limited or not HTML). They are not defects; they were not seen.`);
+    if (r.pages.some((p) => p.status === "blocked_by_waf")) warnings.push("The site's firewall blocked some requests. Those pages were not examined.");
+    if (summary.counts.canonicalPointsToOtherDomain > 0) {
+      warnings.push(`${summary.counts.canonicalPointsToOtherDomain} pages declare a canonical on another domain (${summary.samples.canonicalPointsToOtherDomain.domains.join(", ")}). This usually means the site moved or is consolidating to that domain; confirm with the owner before treating it as an error.`);
+    }
+    if (r.sitemap.otherHosts.count > 0) {
+      warnings.push(`The sitemap lists ${r.sitemap.otherHosts.count} URLs on other hosts (${r.sitemap.otherHosts.hosts.join(", ")}). They were not crawled because they are outside the audited site.`);
+    }
+
+    let saved: string | null = null;
+    if (save === true) {
+      const opened = await withStore(deps, ok);
+      if ("error" in opened) return opened.error;
+      const day = (deps.now?.() ?? new Date()).toISOString().slice(0, 10);
+      saved = `artifacts/crawl/${day}.json`;
+      const at = deps.now ?? (() => new Date());
+      const words = (n: number) => evidence(n, { tier: "measured", source: "crawl", market: null, period: null, unit: "words", note: "raw HTML, JavaScript not rendered" }, at);
+      const full = {
+        schema: "crawl.v1",
+        startUrl: r.startUrl,
+        origin: r.origin,
+        stoppedBecause: r.stoppedBecause,
+        sitemap: { found: r.sitemap.found, urlsListed: r.sitemap.urls, invalidEntries: r.sitemap.invalid, truncated: r.sitemap.truncated, otherHosts: r.sitemap.otherHosts },
+        notFetched: r.notFetched,
+        pages: r.pages.map((p) => ({
+          url: p.url,
+          depth: p.depth,
+          status: p.status,
+          httpStatus: p.httpStatus,
+          redirectedTo: p.redirectedTo,
+          leftSite: p.leftSite,
+          title: p.facts?.title ?? null,
+          metaDescription: p.facts?.metaDescription ?? null,
+          canonical: p.facts?.canonical ?? null,
+          metaRobots: p.facts?.metaRobots ?? {},
+          h1: p.facts?.h1 ?? [],
+          words: p.facts === null ? null : words(p.facts.words),
+          outlinks: p.outlinks,
+        })),
+      };
+      try {
+        await opened.store.writeArtifact(saved, full, { allowBareNumbers: CRAWL_STRUCTURAL_NUMBERS });
+      } catch (e) {
+        return storeFailure(e);
+      }
+    }
+
+    return result({
+      ok: true,
+      status: "ok",
+      data: {
+        startUrl: r.startUrl,
+        stoppedBecause: r.stoppedBecause,
+        pagesFetched: r.pages.length,
+        pagesExamined: summary.examined,
+        sitemap: { found: r.sitemap.found, urlsListed: r.sitemap.urls, truncated: r.sitemap.truncated, urlsOnOtherHosts: r.sitemap.otherHosts },
+        notFetched: notFetchedCounts,
+        counts: summary.counts,
+        samples: summary.samples,
+        saved,
+      },
+      coverage: [
+        `${r.pages.length} URLs requested, ${summary.examined} pages examined from raw HTML.`,
+        "JavaScript rendering was not checked.",
+        "Counts are facts from HTML; whether each one matters is a judgement for the audit.",
+      ],
+      warnings,
+    });
+  },
+};
+
+export const ALL_TOOLS: readonly ToolDefinition[] = [capabilities, doctor, pageInspect, robotsCheck, projectGet, projectUpdate, artifactSave, researchLogFind, researchLogAppend, siteCrawl] as readonly ToolDefinition[];

@@ -64,7 +64,7 @@ describe("tool catalog", () => {
   });
 
   test("only the store-writing tools are marked as not read-only", () => {
-    expect(ALL_TOOLS.filter((t) => !t.readOnly).map((t) => t.name).sort()).toEqual(["artifact_save", "project_update", "research_log_append"]);
+    expect(ALL_TOOLS.filter((t) => !t.readOnly).map((t) => t.name).sort()).toEqual(["artifact_save", "project_update", "research_log_append", "site_crawl"]);
   });
 
   test("every tool that can write accepts a confirm flag, and read-only tools do not", () => {
@@ -318,6 +318,111 @@ describe("project store tools", () => {
       const got = await runTool(tool("project_get"), {}, d);
       expect((got.data as any).profile.injection_suspected).toBe(true);
     });
+  });
+});
+
+describe("site_crawl", () => {
+  const siteRoutes = (): void => {
+    page = (req, res) => {
+      const pages: Record<string, string> = {
+        "/": `<html><head><title>Klinik</title><meta name="description" content="d"></head><body><h1>Klinik</h1>${"kata ".repeat(80)}<a href="/a">a</a><a href="/b">b</a><a href="/c">c</a></body></html>`,
+        "/a": `<html><head><title>Klinik</title></head><body>${"kata ".repeat(80)}</body></html>`,
+        "/b": `<html><head><title>B</title><meta name="robots" content="noindex"></head><body><h1>B</h1><h1>B2</h1>${"kata ".repeat(80)}</body></html>`,
+      };
+      if (req.url === "/robots.txt" || req.url === "/sitemap.xml") {
+        res.statusCode = 404;
+        return res.end("");
+      }
+      const body = pages[req.url ?? ""];
+      res.statusCode = body === undefined ? 404 : 200;
+      res.setHeader("content-type", "text/html");
+      res.end(body ?? "<html><title>404</title></html>");
+    };
+  };
+
+  test("returns counts and samples of HTML facts, and is honest about coverage", async () => {
+    siteRoutes();
+    const r = await runTool(tool("site_crawl"), { url: url("/") }, deps());
+    expect(r.ok).toBe(true);
+    const d = r.data as any;
+    expect(d.pagesFetched).toBe(4);
+    expect(d.counts.httpErrors).toBe(1);
+    expect(d.counts.duplicateTitles).toBe(1);
+    expect(d.counts.missingDescription).toBe(2);
+    expect(d.counts.missingH1).toBe(1);
+    expect(d.counts.multipleH1).toBe(1);
+    expect(d.counts.noindex).toBe(1);
+    expect(d.samples.duplicateTitles[0].title).toBe("Klinik");
+    expect(r.coverage.join(" ")).toContain("JavaScript rendering was not checked");
+  });
+
+  test("a canonical on another domain is counted separately and explained, not called an error", async () => {
+    page = (req, res) => {
+      if (req.url === "/robots.txt" || req.url === "/sitemap.xml") {
+        res.statusCode = 404;
+        return res.end("");
+      }
+      res.setHeader("content-type", "text/html");
+      res.end(`<html><head><title>T</title><link rel="canonical" href="https://new-domain.test${req.url}"></head><body><h1>T</h1>${"kata ".repeat(80)}</body></html>`);
+    };
+    const r = await runTool(tool("site_crawl"), { url: url("/") }, deps());
+    const d = r.data as any;
+    expect(d.counts.canonicalPointsToOtherDomain).toBe(1);
+    expect(d.counts.canonicalPointsElsewhere).toBe(0);
+    expect(r.warnings.join(" ")).toContain("moved or is consolidating");
+  });
+
+  test("hitting the page limit is reported as a warning with the number left", async () => {
+    siteRoutes();
+    const r = await runTool(tool("site_crawl"), { url: url("/"), maxPages: 2 }, deps());
+    expect(r.warnings.join(" ")).toContain("Stopped at the page limit");
+    expect((r.data as any).notFetched.max_pages).toBe(2);
+  });
+
+  test("a start page that is down is a clear failure, not an empty audit", async () => {
+    page = (_q, res) => {
+      res.statusCode = 503;
+      res.end("down");
+    };
+    const r = await runTool(tool("site_crawl"), { url: url("/"), useSitemap: false }, deps());
+    expect(r.ok).toBe(false);
+    expect(r.coverage[0]).toContain("nothing was crawled");
+  });
+
+  test("a private start address gets the SSRF hint, not an 'is the site online' hint", async () => {
+    const r = await runTool(tool("site_crawl"), { url: "http://169.254.169.254/" }, { fetch: createFetcher({ sleep: async () => {} }) });
+    expect(r.status).toBe("ssrf_rejected");
+    expect(r.hint).toContain("not a public website");
+  });
+
+  test("saving the crawl needs agreement, then writes a valid crawl.v1 artifact", async () => {
+    siteRoutes();
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "ss-crawl-"));
+    try {
+      const d = { ...deps(), projectDir: dir, now: () => new Date("2026-12-08T00:00:00.000Z") };
+      const ask = await runTool(tool("site_crawl"), { url: url("/"), save: true }, d);
+      expect(ask.status).toBe("confirmation_required");
+      const r = await runTool(tool("site_crawl"), { url: url("/"), save: true, confirm: true }, d);
+      expect(r.ok).toBe(true);
+      expect((r.data as any).saved).toBe("artifacts/crawl/2026-12-08.json");
+      const saved = JSON.parse(await fs.readFile(path.join(dir, ".seo-suite", "artifacts", "crawl", "2026-12-08.json"), "utf8"));
+      expect(saved.schema).toBe("crawl.v1");
+      expect(saved.pages[0].words).toMatchObject({ tier: "measured", source: "crawl", unit: "words" });
+      expect(typeof saved.pages[0].depth).toBe("number");
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("without save, nothing is written even when confirm is given", async () => {
+    siteRoutes();
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "ss-crawl-"));
+    try {
+      await runTool(tool("site_crawl"), { url: url("/"), confirm: true }, { ...deps(), projectDir: dir });
+      await expect(fs.stat(path.join(dir, ".seo-suite"))).rejects.toThrow();
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
   });
 });
 

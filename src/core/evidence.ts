@@ -131,8 +131,21 @@ function isEvidenceShaped(x: unknown): x is Evidence<unknown> {
 
 /** Fields that are plain numbers but are not metrics (identifiers, counters of our own bookkeeping). */
 export interface ValidateOptions {
-  /** JSON paths (dot notation) allowed to hold a bare number, e.g. "schema_version". */
+  /**
+   * JSON paths allowed to hold a bare number because they are structure, not metrics
+   * (an HTTP status, a link depth, a count of items the code itself enumerated).
+   * Dot notation; `[*]` matches any array index, e.g. "pages[*].depth".
+   */
   readonly allowBareNumbers?: readonly string[];
+}
+
+/** Turn an allow-list path with `[*]` into a matcher for concrete paths like "pages[3].depth". */
+function pathMatcher(patterns: readonly string[]): (path: string) => boolean {
+  const exact = new Set(patterns.filter((p) => !p.includes("[*]")));
+  const wild = patterns
+    .filter((p) => p.includes("[*]"))
+    .map((p) => new RegExp(`^${p.split("[*]").map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\[\\d+\\]")}$`));
+  return (path) => exact.has(path) || wild.some((re) => re.test(path));
 }
 
 /**
@@ -144,7 +157,7 @@ export function validateArtifact(
   opts: ValidateOptions = {},
   now: () => Date = () => new Date(),
 ): { ok: boolean; violations: Violation[] } {
-  const allow = new Set(opts.allowBareNumbers ?? []);
+  const allowed = pathMatcher(opts.allowBareNumbers ?? []);
   const violations: Violation[] = [];
   const limit = now().getTime() + 60_000;
 
@@ -158,7 +171,7 @@ export function validateArtifact(
       return;
     }
     if (typeof node === "number") {
-      if (!allow.has(path)) {
+      if (!allowed(path)) {
         violations.push({ path, rule: "E1", message: "bare number; wrap it in Evidence with source and tier" });
       }
       return;
