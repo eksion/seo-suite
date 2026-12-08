@@ -4,6 +4,7 @@ import { VERSION } from "../core/version.ts";
 import { serveStdio } from "../mcp/server.ts";
 import { ALL_TOOLS } from "../tools/definitions.ts";
 import { findToolByCli, runTool, toJson } from "../tools/run.ts";
+import { createSession } from "../tools/types.ts";
 
 const USAGE = `SEO Suite ${VERSION}
 
@@ -69,7 +70,8 @@ export async function main(argv: readonly string[], out: (s: string) => void = c
       return 2;
     }
   }
-  const r = await runTool(tool, input, { fetch: safeFetch });
+  // A CLI call is one process, so nothing is remembered between commands; pass the crawl's list explicitly there.
+  const r = await runTool(tool, input, { fetch: safeFetch, session: createSession() });
   out(toJson(r));
   return r.ok ? 0 : 1;
 }

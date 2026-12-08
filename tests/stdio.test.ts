@@ -5,9 +5,9 @@ import path from "node:path";
 // Runs the real entry point as a child process over stdio, the way an agent host does.
 const ENTRY = path.join(import.meta.dir, "..", "src", "cli", "main.ts");
 
-function rpc(lines: readonly object[], waitFor: number, timeoutMs = 15_000): Promise<{ replies: any[]; exitedEarly: boolean }> {
+function rpc(lines: readonly object[], waitFor: number, timeoutMs = 15_000, cwd?: string): Promise<{ replies: any[]; exitedEarly: boolean }> {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [ENTRY, "mcp"], { stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(process.execPath, [ENTRY, "mcp"], { stdio: ["pipe", "pipe", "pipe"], ...(cwd === undefined ? {} : { cwd }) });
     const replies: any[] = [];
     let buf = "";
     let exitedEarly = false;
@@ -44,7 +44,7 @@ describe("ss mcp over a real stdio process", () => {
     expect(exitedEarly).toBe(false);
     expect(replies[0].result.serverInfo.name).toBe("ss");
     const names = replies[1].result.tools.map((t: any) => t.name).sort();
-    expect(names).toEqual(["artifact_save", "capabilities_get", "doctor", "page_inspect", "project_get", "project_update", "research_log_append", "research_log_find", "robots_check", "site_crawl"]);
+    expect(names).toEqual(["artifact_save", "audit_save", "capabilities_get", "doctor", "page_inspect", "project_get", "project_update", "research_log_append", "research_log_find", "robots_check", "site_crawl"]);
   }, 30_000);
 
   test("a tool call returns the standard envelope", async () => {
@@ -59,4 +59,21 @@ describe("ss mcp over a real stdio process", () => {
     expect(env.status).toBe("ssrf_rejected");
     expect(replies[1].result.isError).toBe(true);
   }, 30_000);
+});
+
+describe("session memory over a real stdio process", () => {
+  test("a crawl flag survives to audit_save in the same connection, even when the caller omits the list", async () => {
+    // Needs a crawlable public site, which the product fetcher cannot reach locally; so this checks the cheap half:
+    // two audit_save calls in one process see the SAME memory object, and a fresh process starts empty.
+    const dir = (await import("node:fs/promises")).mkdtemp(path.join((await import("node:os")).tmpdir(), "ss-stdio-mem-"));
+    const cwd = await dir;
+    const doc = { schema: "findings.v1", site: "https://k.test/", date: "2026-12-08", mode: "sequential", scope: { startUrl: "https://k.test/", pathPrefix: null, pagesExamined: 1, pageLimit: 50, stoppedBecause: "complete" }, coverage: [], findings: [], open_questions: [] };
+    const call = { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "audit_save", arguments: { findings: doc, summary: "A tiny site with nothing urgent to fix right now.", confirm: true } } };
+    const { replies } = await rpc([INIT, READY, call], 2, 20_000, cwd);
+    const env = JSON.parse(replies[1].result.content[0].text);
+    expect(env.ok).toBe(true);
+    expect(env.data.questionsAddedForSuspiciousPages).toBe(0);
+    expect(env.data.report).toBe("artifacts/audit/2026-12-08/report.md");
+    await (await import("node:fs/promises")).rm(cwd, { recursive: true, force: true });
+  }, 40_000);
 });

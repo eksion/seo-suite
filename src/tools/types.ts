@@ -17,11 +17,33 @@ export interface ToolResult<D = unknown> {
   readonly hint: string | null;
 }
 
+/**
+ * What the running server remembers between tool calls in one session (one MCP connection or one CLI process).
+ * It lets a later tool use what an earlier tool saw, so safety information does not depend on the model repeating it.
+ */
+export interface Session {
+  /** Pages whose text looked like instructions, per site (host without "www."), from the latest crawl of that site. */
+  readonly flaggedPages: Map<string, readonly string[]>;
+}
+
+export const createSession = (): Session => ({ flaggedPages: new Map() });
+
+/** Same key for www and non-www, any scheme and port. */
+export function siteKeyOf(url: string): string {
+  try {
+    return new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
 export interface ToolDeps {
   readonly fetch: (url: string, options?: import("../core/fetch.ts").FetchOptions) => Promise<import("../core/fetch.ts").FetchResult>;
   /** The user's project folder; the store lives in `<projectDir>/.seo-suite/`. Defaults to the working directory. */
   readonly projectDir?: string | undefined;
   readonly now?: (() => Date) | undefined;
+  /** Memory for this session. When absent, tools fall back to what the caller passes explicitly. */
+  readonly session?: Session | undefined;
 }
 
 export interface ToolDefinition<S extends z.ZodType = z.ZodType> {

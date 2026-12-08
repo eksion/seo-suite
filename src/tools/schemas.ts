@@ -54,6 +54,8 @@ const FindingsV1 = z
   })
   .strict();
 
+export type FindingsDoc = z.infer<typeof FindingsV1>;
+
 /** Numbers that are structure (counts the code enumerated), not metrics. Used when saving findings.v1. */
 export const FINDINGS_STRUCTURAL_NUMBERS: readonly string[] = [
   "scope.pagesExamined",
@@ -78,17 +80,20 @@ export function schemaIdOf(content: unknown): string | null {
   return typeof id === "string" ? id : null;
 }
 
+export type FindingsCheck =
+  | { readonly ok: true; readonly doc: FindingsDoc }
+  | { readonly ok: false; readonly problems: readonly SchemaProblem[] };
+
 /**
- * Validate an artifact against its declared schema, if the schema is one we know.
+ * Validate a findings.v1 document: shape first, then the rules that need more than a shape.
  * `toolNames` are the registered tools: a finding may only cite evidence from a tool that exists.
  */
-export function checkKnownArtifact(content: unknown, toolNames: readonly string[], now: Date): KnownArtifactCheck {
-  if (schemaIdOf(content) !== "findings.v1") return { known: false };
+export function validateFindingsV1(content: unknown, toolNames: readonly string[], now: Date): FindingsCheck {
   const parsed = FindingsV1.safeParse(content);
   const problems: SchemaProblem[] = [];
   if (!parsed.success) {
     for (const i of parsed.error.issues.slice(0, 12)) problems.push({ path: i.path.join(".") || "(root)", message: i.message });
-    return { known: true, ok: false, problems };
+    return { ok: false, problems };
   }
   const d = parsed.data;
   const tools = new Set(toolNames);
@@ -110,5 +115,12 @@ export function checkKnownArtifact(content: unknown, toolNames: readonly string[
       if (!tools.has(e.tool)) problems.push({ path: `${at}.evidence[${j}].tool`, message: `"${e.tool}" is not a SEO Suite tool; cite one of: ${[...tools].join(", ")}` });
     });
   });
-  return problems.length > 0 ? { known: true, ok: false, problems: problems.slice(0, 12) } : { known: true, ok: true, allowBareNumbers: FINDINGS_STRUCTURAL_NUMBERS };
+  return problems.length > 0 ? { ok: false, problems: problems.slice(0, 12) } : { ok: true, doc: d };
+}
+
+/** Validate an artifact against its declared schema, if the schema is one we know. */
+export function checkKnownArtifact(content: unknown, toolNames: readonly string[], now: Date): KnownArtifactCheck {
+  if (schemaIdOf(content) !== "findings.v1") return { known: false };
+  const r = validateFindingsV1(content, toolNames, now);
+  return r.ok ? { known: true, ok: true, allowBareNumbers: FINDINGS_STRUCTURAL_NUMBERS } : { known: true, ok: false, problems: r.problems };
 }

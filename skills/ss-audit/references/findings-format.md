@@ -1,6 +1,6 @@
 # findings.v1
 
-Save with `artifact_save`, name `audit/<today>/findings.json`, content as a JSON object. Use the `today` value from `capabilities_get` for the date. The tool checks the file and returns what to fix if it is invalid. Unknown fields are rejected on purpose.
+Pass this document to `audit_save` as `findings`, together with a `summary`. Use the `today` value from `capabilities_get` for `date`. The tool checks the document and returns what to fix if it is invalid. Unknown fields are rejected on purpose. The tool also writes `findings.json` and the report for you.
 
 ```json
 {
