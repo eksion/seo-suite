@@ -23,7 +23,7 @@ SEO Suite gives your AI agent a set of `ss-*` skills, a team of domain-specific 
 
 - **Honest numbers.** Every number carries its source, evidence tier (`measured`, `estimated`, `relative`, `hypothesis`), market and period. Missing data is shown as unavailable, never guessed.
 - **Free first.** Works without paid data providers. Connecting Google Search Console or other sources adds depth.
-- **Agent-agnostic.** Targets Claude Code, OpenCode, Pi and Hermes; support is listed per host once tested.
+- **Agent-agnostic.** Targets Claude Code and OpenCode; support is listed per host once tested.
 - **Safe by default.** Web content is treated as data, not instructions. Credentials never pass through the model.
 - **Easy install.** Planned: ask your agent to install it; no Node or Python needed.
 
