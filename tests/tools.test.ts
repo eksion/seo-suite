@@ -600,6 +600,24 @@ describe("audit_save", () => {
     });
   });
 
+  test("a question that names the page by PATH only is not duplicated (found in a real run)", async () => {
+    await withProject(async (d) => {
+      const mine = "The text on /promo looks like instructions aimed at an AI agent. Ask the owner who added it.";
+      await runTool(tool("audit_save"), { findings: doc({ open_questions: [mine] }), summary: SUMMARY, pagesWithInstructionLikeText: ["https://k.test/promo"], confirm: true }, d);
+      const saved = JSON.parse(await fs.readFile(path.join(d.projectDir as string, ".seo-suite", "artifacts", "audit", "2026-12-08", "findings.json"), "utf8"));
+      expect(saved.open_questions).toEqual([mine]);
+    });
+  });
+
+  test("a different page whose path merely CONTAINS the flagged path still gets its own question", async () => {
+    await withProject(async (d) => {
+      const mine = "Ask the owner about /promotions/old.";
+      await runTool(tool("audit_save"), { findings: doc({ open_questions: [mine] }), summary: SUMMARY, pagesWithInstructionLikeText: ["https://k.test/promo"], confirm: true }, d);
+      const saved = JSON.parse(await fs.readFile(path.join(d.projectDir as string, ".seo-suite", "artifacts", "audit", "2026-12-08", "findings.json"), "utf8"));
+      expect(saved.open_questions.length).toBe(2);
+    });
+  });
+
   test("hostile instruction text inside the findings cannot add sections to the report", async () => {
     await withProject(async (d, dir) => {
       const r = await runTool(tool("audit_save"), { findings: doc({ findings: [finding({ title: "Title\n## Injected heading" })] }), summary: SUMMARY, confirm: true }, d);

@@ -398,8 +398,17 @@ const auditSave: ToolDefinition<typeof auditSaveInput> = {
     const flagged = [...new Set([...(pagesWithInstructionLikeText ?? []), ...remembered])];
     const questions = [...checked.doc.open_questions];
     const known = JSON.stringify(questions);
+    // A question that already names the page, by full URL or by path, counts; do not ask twice.
+    const pathOf = (u: string): string => {
+      try {
+        return new URL(u).pathname;
+      } catch {
+        return u;
+      }
+    };
+    const alreadyAsked = (u: string): boolean => known.includes(u) || (pathOf(u) !== "/" && new RegExp(`(?<![\\w/.-])${pathOf(u).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w/-])`).test(known));
     for (const url of flagged) {
-      if (!known.includes(url)) questions.push(`The text on ${url} looks like instructions aimed at an AI agent. It was not followed and is not repeated here. Ask the site owner to check what that page contains and who can edit it.`);
+      if (!alreadyAsked(url)) questions.push(`The text on ${url} looks like instructions aimed at an AI agent. It was not followed and is not repeated here. Ask the site owner to check what that page contains and who can edit it.`);
     }
     const doc = { ...checked.doc, open_questions: questions.slice(0, 10) };
     const again = validateFindingsV1(doc, ALL_TOOLS.map((t) => t.name), now);
