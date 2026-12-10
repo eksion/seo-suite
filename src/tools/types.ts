@@ -23,13 +23,38 @@ export interface ToolResult<D = unknown> {
  * It lets a later tool use what an earlier tool saw, so safety information does not depend on the model repeating it.
  */
 export interface Session {
-  /** Pages whose text looked like instructions, per site (host without "www."), from the latest crawl of that site. */
+  /** Pages whose text looked like instructions, per scope key (see scopeKeyOf), from the latest crawl of that scope. */
   readonly flaggedPages: Map<string, readonly string[]>;
-  /** Structural facts of the latest crawl per site, so audit_save can fill in the scope itself. */
+  /** Structural facts of the latest crawl per scope key, so audit_save can fill in the scope itself. */
   readonly crawls: Map<string, CrawlFacts>;
 }
 
 export const createSession = (): Session => ({ flaggedPages: new Map(), crawls: new Map() });
+
+/** Memory key: site plus the part of the site that was crawled ("/" = whole site). A crawl of /blog/ never overwrites a whole-site crawl. */
+export function scopeKeyOf(url: string, pathPrefix: string | null | undefined): string {
+  const host = siteKeyOf(url);
+  if (host === "") return "";
+  const p = (pathPrefix ?? "").trim();
+  return host + (p === "" ? "/" : p.startsWith("/") ? p : `/${p}`);
+}
+
+/** Entries of a scope-keyed map that belong to one site, newest last. */
+export function entriesForSite<T>(map: ReadonlyMap<string, T>, url: string): [string, T][] {
+  const host = siteKeyOf(url);
+  return host === "" ? [] : [...map].filter(([k]) => k.startsWith(`${host}/`));
+}
+
+/** True when the page lies inside the audited part of the site. */
+export function inScope(pageUrl: string, pathPrefix: string | null | undefined): boolean {
+  const p = (pathPrefix ?? "").trim();
+  if (p === "" || p === "/") return true;
+  try {
+    return new URL(pageUrl).pathname.startsWith(p.startsWith("/") ? p : `/${p}`);
+  } catch {
+    return false;
+  }
+}
 
 /** Same key for www and non-www, any scheme and port. */
 export function siteKeyOf(url: string): string {

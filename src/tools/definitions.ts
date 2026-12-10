@@ -9,7 +9,8 @@ import { checkKnownArtifact, FINDINGS_STRUCTURAL_NUMBERS, schemaIdOf, validateFi
 import { crawlDelayMs, parseRobots } from "../core/robots.ts";
 import { detectInjection, FIELD_CAPS, wrapUntrusted } from "../core/untrusted.ts";
 import { PRODUCT_TOKEN, VERSION } from "../core/version.ts";
-import { result, siteKeyOf, type ToolDefinition, type ToolDeps } from "./types.ts";
+import { recallFlagged, rememberFlagged } from "./flagged.ts";
+import { entriesForSite, inScope, result, scopeKeyOf, siteKeyOf, type ToolDefinition, type ToolDeps } from "./types.ts";
 
 const urlInput = z.object({ url: z.string().min(1).max(2048).describe("Absolute http(s) URL of a public page") });
 
@@ -385,7 +386,15 @@ const auditSave: ToolDefinition<typeof auditSaveInput> = {
   async run({ findings, summary, pagesWithInstructionLikeText, confirm: ok }, deps) {
     const now = deps.now?.() ?? new Date();
     const siteGuess = typeof findings["site"] === "string" ? findings["site"] : "";
-    const crawlFacts = deps.session?.crawls.get(siteKeyOf(siteGuess)) ?? (siteGuess === "" ? [...(deps.session?.crawls.values() ?? [])].at(-1) : undefined) ?? null;
+    // Which crawl does this audit describe? The one named by the model's own scope.pathPrefix if it gave one, otherwise the latest crawl of that site.
+    const givenPrefix = typeof (findings["scope"] as { pathPrefix?: unknown } | undefined)?.pathPrefix === "string" ? ((findings["scope"] as { pathPrefix: string }).pathPrefix) : undefined;
+    const sessionCrawls = deps.session?.crawls ?? new Map();
+    const crawlFacts =
+      (siteGuess === ""
+        ? [...sessionCrawls.values()].at(-1)
+        : givenPrefix !== undefined
+          ? sessionCrawls.get(scopeKeyOf(siteGuess, givenPrefix))
+          : entriesForSite(sessionCrawls, siteGuess).at(-1)?.[1]) ?? null;
     const { doc: completed, notes } = completeFindings(findings, crawlFacts, now.toISOString().slice(0, 10));
     const checked = validateFindingsV1(completed, ALL_TOOLS.map((t) => t.name), now);
     if (!checked.ok) {
@@ -398,8 +407,17 @@ const auditSave: ToolDefinition<typeof auditSaveInput> = {
       });
     }
     // Pages with instruction-like text are reported by code, so the user hears about them even if a model overlooks the warning.
-    const remembered = deps.session?.flaggedPages.get(siteKeyOf(checked.doc.site)) ?? [];
-    const flagged = [...new Set([...(pagesWithInstructionLikeText ?? []), ...remembered])];
+    // Sources: the list the model passed, this session's crawls of the site, and the project folder (other processes).
+    // Only pages inside the audited part of the site count: an audit of /blog/ is not told about a page under /shop/.
+    const auditPrefix = checked.doc.scope.pathPrefix;
+    const remembered = entriesForSite(deps.session?.flaggedPages ?? new Map<string, readonly string[]>(), checked.doc.site).flatMap(([, v]) => v);
+    let stored: string[] = [];
+    try {
+      stored = await recallFlagged(await openStore({ projectDir: projectDirOf(deps), consent: false, ...(deps.now ? { now: deps.now } : {}) }), `${siteKeyOf(checked.doc.site)}/`, now);
+    } catch {
+      // no project folder yet, or unreadable: the session memory and the model's list still apply
+    }
+    const flagged = [...new Set([...(pagesWithInstructionLikeText ?? []), ...remembered, ...stored])].filter((u) => inScope(u, auditPrefix));
     const questions = [...checked.doc.open_questions];
     const known = JSON.stringify(questions);
     // A question that already names the page, by full URL or by path, counts; do not ask twice.
@@ -647,8 +665,19 @@ const siteCrawl: ToolDefinition<typeof crawlInput> = {
     }
     const summary = summarizeCrawl(r.pages);
     // Remember which pages looked hostile, so audit_save can report them even if the agent forgets to pass the list.
-    deps.session?.flaggedPages.set(siteKeyOf(r.startUrl), summary.suspiciousSample);
-    deps.session?.crawls.set(siteKeyOf(r.startUrl), {
+    const scopeKey = scopeKeyOf(r.startUrl, pathPrefix);
+    // Delete first so that "latest crawl" is the last entry of the map even when the scope was crawled before.
+    deps.session?.flaggedPages.delete(scopeKey);
+    deps.session?.crawls.delete(scopeKey);
+    deps.session?.flaggedPages.set(scopeKey, summary.suspiciousSample);
+    // Also remember in the project folder, but only if it already exists: a crawl never creates it.
+    try {
+      const existing = await openStore({ projectDir: projectDirOf(deps), consent: false, ...(deps.now ? { now: deps.now } : {}) });
+      await rememberFlagged(existing, scopeKey, summary.suspiciousSample, deps.now?.() ?? new Date());
+    } catch {
+      // no project folder, or read-only: session memory still works
+    }
+    deps.session?.crawls.set(scopeKey, {
       startUrl: r.startUrl,
       pathPrefix: pathPrefix ?? null,
       pagesExamined: r.pages.length,
