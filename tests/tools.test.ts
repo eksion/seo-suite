@@ -340,6 +340,30 @@ describe("site_crawl", () => {
     };
   };
 
+  test("duplicate meta descriptions are counted per group, wrapped as untrusted, and unique ones are not counted", async () => {
+    page = (req, res) => {
+      if (req.url === "/robots.txt" || req.url === "/sitemap.xml") {
+        res.statusCode = 404;
+        return res.end("");
+      }
+      const d = (c: string) => `<meta name="description" content="${c}">`;
+      const pages: Record<string, string> = {
+        "/": `<title>Home</title>${d("Same text")}<body><h1>H</h1>${"kata ".repeat(80)}<a href="/a">a</a><a href="/b">b</a><a href="/c">c</a></body>`,
+        "/a": `<title>A</title>${d("Same text")}<body><h1>A</h1>${"kata ".repeat(80)}</body>`,
+        "/b": `<title>B</title>${d("Own text B")}<body><h1>B</h1>${"kata ".repeat(80)}</body>`,
+        "/c": `<title>C</title><body><h1>C</h1>${"kata ".repeat(80)}</body>`,
+      };
+      const body = pages[req.url ?? ""];
+      res.statusCode = body === undefined ? 404 : 200;
+      res.setHeader("content-type", "text/html");
+      res.end(body ?? "<title>404</title>");
+    };
+    const d = (await runTool(tool("site_crawl"), { url: url("/") }, deps())).data as any;
+    expect(d.counts.duplicateDescriptions).toBe(1);
+    expect(d.counts.missingDescription).toBe(1);
+    expect(d.samples.duplicateDescriptions[0]).toMatchObject({ count: 2, description: { untrusted: true, content: "Same text" } });
+  });
+
   test("returns counts and samples of HTML facts, and is honest about coverage", async () => {
     siteRoutes();
     const r = await runTool(tool("site_crawl"), { url: url("/") }, deps());

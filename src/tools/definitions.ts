@@ -537,16 +537,21 @@ const CRAWL_STRUCTURAL_NUMBERS: readonly string[] = [
 function summarizeCrawl(pages: Awaited<ReturnType<typeof crawlSite>>["pages"]) {
   const ok = pages.filter((p) => p.facts !== null);
   const sample = (xs: readonly { url: string }[]) => xs.slice(0, 10).map((x) => x.url);
-  const titleCounts = new Map<string, string[]>();
-  for (const p of ok) {
-    const t = p.facts?.title;
-    if (t) titleCounts.set(t, [...(titleCounts.get(t) ?? []), p.url]);
-  }
-  // Page text never leaves this function as a plain string: it is wrapped as untrusted data (U1).
-  const duplicateTitles = [...titleCounts.entries()]
-    .filter(([, urls]) => urls.length > 1)
-    .slice(0, 10)
-    .map(([title, urls]) => ({ title: wrapUntrusted(title, urls[0] ?? "", { maxChars: FIELD_CAPS.title }), urls: urls.slice(0, 5), count: urls.length }));
+  // Groups of pages that share one text value. Page text never leaves this function as a plain string:
+  // it is wrapped as untrusted data (U1). Only the number of groups is a count; each group lists up to 5 URLs.
+  const duplicatesOf = (pick: (p: (typeof ok)[number]) => string | null | undefined, maxChars: number) => {
+    const groups = new Map<string, string[]>();
+    for (const p of ok) {
+      const t = pick(p);
+      if (t) groups.set(t, [...(groups.get(t) ?? []), p.url]);
+    }
+    return [...groups.entries()]
+      .filter(([, urls]) => urls.length > 1)
+      .slice(0, 10)
+      .map(([text, urls]) => ({ text: wrapUntrusted(text, urls[0] ?? "", { maxChars }), urls: urls.slice(0, 5), count: urls.length }));
+  };
+  const duplicateTitles = duplicatesOf((p) => p.facts?.title, FIELD_CAPS.title).map(({ text, ...g }) => ({ title: text, ...g }));
+  const duplicateDescriptions = duplicatesOf((p) => p.facts?.metaDescription, FIELD_CAPS.metaDescription).map(({ text, ...g }) => ({ description: text, ...g }));
   const missingTitle = ok.filter((p) => !p.facts?.title);
   const missingDescription = ok.filter((p) => !p.facts?.metaDescription);
   // An empty <h1></h1> is a missing heading, so only non-empty headings count.
@@ -596,7 +601,7 @@ function summarizeCrawl(pages: Awaited<ReturnType<typeof crawlSite>>["pages"]) {
     examined: n(ok),
     counts: {
       httpErrors: n(errors), redirects: n(redirects), redirectChains: n(redirects.filter((p) => p.redirectHops >= 2)), redirectsOffSite: n(redirectsOffSite), notExamined: n(notExamined),
-      missingTitle: n(missingTitle), duplicateTitles: duplicateTitles.length, missingDescription: n(missingDescription),
+      missingTitle: n(missingTitle), duplicateTitles: duplicateTitles.length, duplicateDescriptions: duplicateDescriptions.length, missingDescription: n(missingDescription),
       missingH1: n(missingH1), multipleH1: n(multipleH1), noindex: n(noindex), canonicalPointsElsewhere: n(canonicalElsewhere), canonicalPointsToOtherDomain: n(canonicalOtherDomain),
       under50WordsRawHtml: n(thinRaw), notLinkedFromCrawledPages: n(linkedFromNothing),
     },
@@ -605,7 +610,7 @@ function summarizeCrawl(pages: Awaited<ReturnType<typeof crawlSite>>["pages"]) {
       redirects: redirects.slice(0, 10).map((p) => ({ from: p.url, to: p.redirectedTo, hops: p.redirectHops, offSite: p.leftSite })),
       redirectChains: redirects.filter((p) => p.redirectHops >= 2).slice(0, 10).map((p) => ({ from: p.url, to: p.redirectedTo, hops: p.redirectHops })),
       notExamined: notExamined.slice(0, 10).map((p) => ({ url: p.url, status: p.status, reason: p.reason })),
-      missingTitle: sample(missingTitle), duplicateTitles, missingDescription: sample(missingDescription),
+      missingTitle: sample(missingTitle), duplicateTitles, duplicateDescriptions, missingDescription: sample(missingDescription),
       missingH1: sample(missingH1), multipleH1: sample(multipleH1), noindex: sample(noindex),
       canonicalPointsElsewhere: canonicalElsewhere.slice(0, 10).map((p) => ({ url: p.url, canonical: p.facts?.canonical ?? null })),
       canonicalPointsToOtherDomain: { domains: canonicalDomains, pages: canonicalOtherDomain.slice(0, 10).map((p) => ({ url: p.url, canonical: p.facts?.canonical ?? null })) },

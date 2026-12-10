@@ -21,6 +21,7 @@ When unsure between proven and needs_check, choose needs_check.
 | `redirectChains` (2 or more hops) | needs_check, low | Name the first URL and the final URL from `samples.redirectChains`. Each extra hop slows the page and loses link value; the fix is to link straight to the final URL. |
 | `redirectsOffSite` | info | Not a defect; mention only if a lot of internal links leave the site. |
 | `missingTitle`, `duplicateTitles` | proven | A page without a title, or two pages with the same title, is established by the HTML. Whether it hurts depends on the page, so set severity by how important the pages are. |
+| `duplicateDescriptions` | proven, low | Two pages with the same meta description, from `samples.duplicateDescriptions`. Search results look identical for them. Do not list it before duplicate titles. |
 | `missingDescription` | proven, low | Not a ranking factor. Matters for how results look. Do not list it first. |
 | `missingH1`, `multipleH1` | needs_check, low | Many sites do this on purpose and it is not a known problem on its own. Say so. |
 | `noindex` | needs_check | Ask whether the page is meant to be hidden. If it is a page the business wants found, it becomes the most important finding. |
