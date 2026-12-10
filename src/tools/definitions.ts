@@ -5,6 +5,7 @@ import { extractPage } from "../core/html.ts";
 import { checkName, DEFAULT_TTL_DAYS, openStore, StoreError, type LogKind, type Store } from "../core/store.ts";
 import { renderReport } from "../core/report.ts";
 import { parseProfile, PROFILE_TEMPLATE } from "../core/profile.ts";
+import { baselineFile, baselinePath, diffSnapshots, makeSnapshot, SNAPSHOT_STRUCTURAL_NUMBERS, type Snapshot } from "../core/baseline.ts";
 import { isLanguage, LANGUAGES, REPORT_TEXT, type Language } from "../core/report-text.ts";
 import { completeFindings, FINDING_EXAMPLE } from "./complete.ts";
 import { checkKnownArtifact, FINDINGS_STRUCTURAL_NUMBERS, schemaIdOf, validateFindingsV1 } from "./schemas.ts";
@@ -789,4 +790,119 @@ const siteCrawl: ToolDefinition<typeof crawlInput> = {
   },
 };
 
-export const ALL_TOOLS: readonly ToolDefinition[] = [capabilities, doctor, pageInspect, robotsCheck, projectGet, projectUpdate, artifactSave, researchLogFind, researchLogAppend, siteCrawl, auditSave] as readonly ToolDefinition[];
+const baselineCreateInput = z.object({
+  url: z.string().min(1).max(2048).describe("Start page of the site (or section) to snapshot"),
+  maxPages: z.number().int().min(1).max(500).optional().describe("Pages to fetch at most (default 50)"),
+  pathPrefix: z.string().max(200).optional().describe("Only this section, e.g. /blog/"),
+  confirm,
+});
+
+const baselineCreate: ToolDefinition<typeof baselineCreateInput> = {
+  name: "baseline_create",
+  cli: ["baseline", "create"],
+  description:
+    "Crawl a site (or one section) and save a compact snapshot of what was seen (status, title, description, canonical, noindex, H1 per page) so a later baseline_compare can say what changed. Saving needs the user's agreement the first time in a project.",
+  input: baselineCreateInput,
+  readOnly: false,
+  async run({ url, maxPages, pathPrefix, confirm: ok }, deps) {
+    const limit = Math.min(Math.max(1, maxPages ?? 50), 500);
+    const opened = await withStore(deps, ok);
+    if ("error" in opened) return opened.error;
+    const r = await crawlSite({ startUrl: url, maxPages: limit, pathPrefix }, deps.fetch);
+    if (r.stoppedBecause === "start_failed") {
+      const first = r.pages[0];
+      return result({ ok: false, status: first?.status ?? "invalid_input", data: { startUrl: url, reason: first?.reason ?? "invalid start URL" }, coverage: ["The start page could not be fetched, so no baseline was saved."], hint: "Check that the site is online and public. A site that blocks crawlers cannot be baselined." });
+    }
+    const day = (deps.now?.() ?? new Date()).toISOString().slice(0, 10);
+    const snap = makeSnapshot(r, { date: day, pathPrefix: pathPrefix ?? null, pageLimit: limit });
+    const file = baselinePath(day, r.startUrl, pathPrefix ?? null);
+    if (file === null) return result({ ok: false, status: "invalid_input", data: null, coverage: ["Nothing was saved."], hint: "Give an absolute URL such as https://example.com/." });
+    try {
+      await opened.store.writeArtifact(file, snap, { allowBareNumbers: SNAPSHOT_STRUCTURAL_NUMBERS });
+    } catch (e) {
+      return storeFailure(e);
+    }
+    return result({
+      ok: true,
+      status: "ok",
+      data: { saved: file, pages: snap.pages.length, stoppedBecause: snap.stoppedBecause, date: day },
+      coverage: [`${snap.pages.length} URLs requested from raw HTML.`, "JavaScript rendering was not checked."],
+      warnings: snap.stoppedBecause === "max_pages" ? [`The crawl stopped at the page limit (${limit}); pages beyond it are not in this baseline.`] : [],
+    });
+  },
+};
+
+const baselineCompareInput = z.object({
+  url: z.string().min(1).max(2048).describe("Start page of the site (or section) that was baselined"),
+  pathPrefix: z.string().max(200).optional().describe("The same section as the baseline, if it had one"),
+  maxPages: z.number().int().min(1).max(500).optional().describe("Defaults to the limit the baseline used"),
+});
+
+const baselineCompare: ToolDefinition<typeof baselineCompareInput> = {
+  name: "baseline_compare",
+  cli: ["baseline", "compare"],
+  description:
+    "Crawl the site again and compare it with the latest saved baseline for the same site and section. Returns what changed page by page (new errors, fixed errors, changed titles, descriptions or canonicals, noindex added or removed, H1 lost or gained, redirects), pages added or no longer found, and totals before and after. States facts only: it never says what caused a change. Does not save anything.",
+  input: baselineCompareInput,
+  readOnly: true,
+  async run({ url, pathPrefix, maxPages }, deps) {
+    let store: Store;
+    try {
+      store = await openStore({ projectDir: projectDirOf(deps), ...(deps.now ? { now: deps.now } : {}) });
+    } catch (e) {
+      if (e instanceof StoreError && e.code === "consent_required") {
+        return result({ ok: false, status: "invalid_input", data: { code: "no_baseline" }, coverage: ["Nothing was compared."], hint: "There is no project folder or baseline yet. Run baseline_create first (it asks the user's agreement to save)." });
+      }
+      return storeFailure(e);
+    }
+    const wanted = baselineFile(url, pathPrefix);
+    if (wanted === null) return result({ ok: false, status: "invalid_input", data: null, coverage: ["Nothing was compared."], hint: "Give an absolute URL such as https://example.com/." });
+    const days = (await store.list("baselines")).filter((d) => d.endsWith("/")).map((d) => d.slice(0, -1)).sort();
+    let before: Snapshot | null = null;
+    for (const d of days.reverse()) {
+      if ((await store.list(`baselines/${d}`)).includes(wanted)) {
+        before = await store.readJson<Snapshot>(`baselines/${d}/${wanted}`);
+        break;
+      }
+    }
+    if (before === null) {
+      return result({ ok: false, status: "invalid_input", data: { code: "no_baseline", looked_for: wanted }, coverage: ["Nothing was compared."], hint: "No saved baseline for this site and section. Run baseline_create first." });
+    }
+    const limit = maxPages ?? before.pageLimit;
+    const r = await crawlSite({ startUrl: url, maxPages: limit, pathPrefix }, deps.fetch);
+    if (r.stoppedBecause === "start_failed") {
+      const first = r.pages[0];
+      return result({ ok: false, status: first?.status ?? "invalid_input", data: { startUrl: url, reason: first?.reason ?? "invalid start URL" }, coverage: ["The start page could not be fetched, so nothing was compared."], hint: "The site may be down or blocking crawlers. That is not a result about the site's pages." });
+    }
+    const day = (deps.now?.() ?? new Date()).toISOString().slice(0, 10);
+    const after = makeSnapshot(r, { date: day, pathPrefix: pathPrefix ?? null, pageLimit: limit });
+    const d = diffSnapshots(before, after);
+    const wrap = (t: string | null, origin: string, max: number) => (t === null ? null : wrapUntrusted(t, origin, { maxChars: max }));
+    const textKinds = new Set(["title", "description", "canonical", "redirect"]);
+    const changes = d.changes.slice(0, 50).map((c) => ({
+      url: c.url,
+      kind: c.kind,
+      ...(textKinds.has(c.kind) ? { before: wrap(c.before, c.url, FIELD_CAPS.title), after: wrap(c.after, c.url, FIELD_CAPS.title) } : { before: c.before, after: c.after }),
+    }));
+    return result({
+      ok: true,
+      status: "ok",
+      data: {
+        baselineDate: before.date,
+        comparedOn: day,
+        comparable: d.comparable,
+        caveat: d.caveat,
+        changeCount: d.changes.length,
+        changes,
+        pagesAdded: d.added.slice(0, 50),
+        pagesNotFoundAnyMore: d.notFoundAnyMore.slice(0, 50),
+        pagesNotSeenThisTime: d.notSeenThisTime.slice(0, 50),
+        totals: d.totals,
+      },
+      coverage: ["Compared raw HTML of two crawls. JavaScript rendering was not checked.", "This shows WHAT changed, never WHY. Traffic and rankings are not part of this comparison."],
+      warnings: d.caveat === null ? [] : [d.caveat],
+    });
+  },
+};
+
+export const ALL_TOOLS: readonly ToolDefinition[] = [capabilities, doctor, pageInspect, robotsCheck, projectGet, projectUpdate, artifactSave, researchLogFind, researchLogAppend, siteCrawl, auditSave, baselineCreate, baselineCompare] as readonly ToolDefinition[];

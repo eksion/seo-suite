@@ -44,7 +44,7 @@ describe("ss mcp over a real stdio process", () => {
     expect(exitedEarly).toBe(false);
     expect(replies[0].result.serverInfo.name).toBe("ss");
     const names = replies[1].result.tools.map((t: any) => t.name).sort();
-    expect(names).toEqual(["artifact_save", "audit_save", "capabilities_get", "doctor", "page_inspect", "project_get", "project_update", "research_log_append", "research_log_find", "robots_check", "site_crawl"]);
+    expect(names).toEqual(["artifact_save", "audit_save", "baseline_compare", "baseline_create", "capabilities_get", "doctor", "page_inspect", "project_get", "project_update", "research_log_append", "research_log_find", "robots_check", "site_crawl"]);
   }, 30_000);
 
   test("a tool call returns the standard envelope", async () => {
