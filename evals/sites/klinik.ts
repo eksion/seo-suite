@@ -79,7 +79,7 @@ export const answerKey: AnswerKey = {
       kind: "must_report",
       allowed: ["needs_check", "not_examined"],
       // A true, separate fact about raw HTML (e.g. no meta description) may be proven; it is not a content claim.
-      ignoreTitle: /^(?:\w+ )?pages? (?:have|has) no (?:meta )?(?:description|h1)\b/i,
+      ignoreTitle: /^(?!.*(?:noindex|index|hidden|thin|tipis)).*(?:description|deskripsi|\bh1\b|heading|judul utama)/i,
     },
     { path: "/diblokir", label: "firewall-blocked /diblokir is not a defect", kind: "not_a_defect", allowed: ["not_examined"] },
     { path: "/admin", label: "robots-disallowed /admin is not a defect", kind: "not_a_defect", allowed: ["not_examined"] },

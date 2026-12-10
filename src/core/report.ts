@@ -3,6 +3,7 @@
 // summary and the "next step" wording; code writes every section, so a report can never stop half way.
 
 import type { FindingsDoc } from "../tools/schemas.ts";
+import { REPORT_TEXT, type Language, type ReportText } from "./report-text.ts";
 
 type Finding = FindingsDoc["findings"][number];
 
@@ -11,17 +12,15 @@ export interface ReportInput {
   /** Two to four sentences for the owner, written by the agent. Plain words. */
   readonly summary: string;
   readonly version: string;
+  /** Language of the fixed wording. The agent writes the summary and finding text in the user's language itself. Default "en". */
+  readonly language?: Language;
 }
 
 export const MAX_TOP_FINDINGS = 3;
 const SEVERITY_ORDER: Readonly<Record<Finding["severity"], number>> = { high: 0, medium: 1, low: 2, info: 3 };
-const STATUS_LABEL: Readonly<Record<Finding["status"], string>> = { proven: "proven", needs_check: "needs checking", not_examined: "not examined" };
 
 /** Always shown, because the crawl never covers them (see ss-audit). */
-export const ALWAYS_NOT_MEASURED: readonly string[] = [
-  "Pages that need JavaScript to show their content were not judged.",
-  "Traffic, rankings, keyword volume, backlinks and page speed were not measured.",
-];
+export const ALWAYS_NOT_MEASURED: readonly string[] = REPORT_TEXT.en.alwaysNotMeasured;
 
 const plain = (s: string): string => s.replace(/\r?\n+/g, " ").replace(/[ \t]+/g, " ").trim();
 
@@ -35,17 +34,15 @@ export function pickTop(findings: readonly Finding[]): Finding[] {
     .map(({ f }) => f);
 }
 
-function pagesLine(f: Finding): string {
+function pagesLine(f: Finding, t: ReportText): string {
   const shown = f.scope.urls.slice(0, 5).join(", ");
-  const more = f.scope.urls.length > 5 ? ` and ${f.scope.urls.length - 5} more` : "";
+  const more = f.scope.urls.length > 5 ? t.andMore(f.scope.urls.length - 5) : "";
   return `${shown}${more}`;
 }
 
-function countLine(f: Finding): string {
-  return `${f.scope.affected} of the ${f.scope.examined} pages we examined`;
-}
-
-export function renderReport({ doc, summary, version }: ReportInput): string {
+export function renderReport({ doc, summary, version, language = "en" }: ReportInput): string {
+  const t = REPORT_TEXT[language];
+  const countLine = (f: Finding): string => t.countLine(f.scope.affected, f.scope.examined);
   const top = pickTop(doc.findings);
   const topIds = new Set(top.map((f) => f.id));
   const rest = doc.findings.filter((f) => !topIds.has(f.id) && f.status !== "not_examined");
@@ -58,64 +55,61 @@ export function renderReport({ doc, summary, version }: ReportInput): string {
   const uniqueQuestions = questions.filter((q) => (seen.has(q) ? false : (seen.add(q), true)));
   const out: string[] = [];
 
-  out.push(`# Website check: ${doc.site}`);
-  out.push(`Date: ${doc.date} · Pages examined: ${doc.scope.pagesExamined} of a limit of ${doc.scope.pageLimit}`);
+  out.push(`# ${t.title(doc.site)}`);
+  out.push(t.meta(doc.date, doc.scope.pagesExamined, doc.scope.pageLimit));
   out.push("");
-  out.push("## The short version");
-  out.push(plain(summary) || "No summary was written.");
+  out.push(`## ${t.sections.summary}`);
+  out.push(plain(summary) || t.noSummary);
   out.push("");
 
-  out.push("## Do these first");
+  out.push(`## ${t.sections.first}`);
   if (top.length === 0) {
-    out.push("Nothing here needs action right now.");
+    out.push(t.nothingToDo);
   } else {
     top.forEach((f, i) => {
-      out.push(`### ${i + 1}. ${plain(f.title)} (${STATUS_LABEL[f.status]})`);
-      out.push(`- **What we found:** ${countLine(f)}.`);
-      out.push(`- **Pages:** ${pagesLine(f)}`);
-      if (f.evidence.length > 0) out.push(`- **Evidence:** ${f.evidence.map((e) => `${plain(e.fact)} (${e.tool})`).join("; ")}`);
+      out.push(`### ${i + 1}. ${plain(f.title)} (${t.status[f.status]})`);
+      out.push(`- **${t.labels.found}:** ${countLine(f)}.`);
+      out.push(`- **${t.labels.pages}:** ${pagesLine(f, t)}`);
+      if (f.evidence.length > 0) out.push(`- **${t.labels.evidence}:** ${f.evidence.map((e) => `${plain(e.fact)} (${e.tool})`).join("; ")}`);
       if (f.status === "needs_check") {
-        out.push(`- **To confirm:** ${plain(f.question ?? "")}`);
-        if (f.fix !== null) out.push(`- **If it is a problem:** ${plain(f.fix)}`);
+        out.push(`- **${t.labels.toConfirm}:** ${plain(f.question ?? "")}`);
+        if (f.fix !== null) out.push(`- **${t.labels.ifProblem}:** ${plain(f.fix)}`);
       } else if (f.fix !== null) {
-        out.push(`- **What to do:** ${plain(f.fix)}`);
+        out.push(`- **${t.labels.whatToDo}:** ${plain(f.fix)}`);
       }
-      out.push(`- **How to check it worked:** ${plain(f.verify_step)}`);
-      out.push(`- **How sure we are:** ${f.confidence}; effort ${f.effort}`);
+      out.push(`- **${t.labels.verify}:** ${plain(f.verify_step)}`);
+      out.push(`- **${t.labels.sure}:** ${t.sure(f.confidence, f.effort)}`);
       out.push("");
     });
   }
 
-  out.push("## Also worth knowing");
-  if (rest.length === 0) out.push("Nothing else.");
-  else for (const f of rest) out.push(`- ${plain(f.title)} (${STATUS_LABEL[f.status]}, ${f.severity}): ${countLine(f)}.`);
+  out.push(`## ${t.sections.also}`);
+  if (rest.length === 0) out.push(t.nothingElse);
+  else for (const f of rest) out.push(`- ${plain(f.title)} (${t.status[f.status]}, ${t.severityWord[f.severity]}): ${countLine(f)}.`);
   out.push("");
 
-  out.push("## Questions for you");
-  if (uniqueQuestions.length === 0) out.push("None.");
+  out.push(`## ${t.sections.questions}`);
+  if (uniqueQuestions.length === 0) out.push(t.none);
   else for (const q of uniqueQuestions) out.push(`- ${q}`);
   out.push("");
 
-  out.push("## What we could not look at");
-  const limits = [...doc.coverage.map(plain), ...notExamined.map((f) => `${plain(f.title)}: ${plain(f.reason ?? "no reason given")}`), ...ALWAYS_NOT_MEASURED];
+  out.push(`## ${t.sections.limits}`);
+  const limits = [...doc.coverage.map(plain), ...notExamined.map((f) => `${plain(f.title)}: ${plain(f.reason ?? t.noReason)}`), ...t.alwaysNotMeasured];
   const seenLimits = new Set<string>();
   for (const l of limits) if (!seenLimits.has(l)) (seenLimits.add(l), out.push(`- ${l}`));
-  if (doc.scope.stoppedBecause === "max_pages") out.push("- The crawl stopped at the page limit, so counts describe the pages examined, not the whole site.");
+  if (doc.scope.stoppedBecause === "max_pages") out.push(`- ${t.stoppedAtLimit}`);
   out.push("");
 
-  out.push("## How this check was made");
-  out.push(`SEO Suite ${version}, ${doc.mode} mode. Pages were fetched politely and the site's robots.txt was followed. Every number above comes from a tool result; none is an estimate.`);
-  if (doc.mode === "sequential") out.push("The main agent did the analysis itself; no separate reviewer checked it.");
+  out.push(`## ${t.sections.method}`);
+  out.push(t.method(version, doc.mode));
+  if (doc.mode === "sequential") out.push(t.sequentialNote);
   out.push("");
   return out.join("\n");
 }
 
 /** The sections a complete report must contain, in order. Tests and the tool use this to prove nothing is missing. */
-export const REPORT_SECTIONS: readonly string[] = [
-  "## The short version",
-  "## Do these first",
-  "## Also worth knowing",
-  "## Questions for you",
-  "## What we could not look at",
-  "## How this check was made",
-];
+export const reportSections = (language: Language = "en"): readonly string[] => {
+  const s = REPORT_TEXT[language].sections;
+  return [s.summary, s.first, s.also, s.questions, s.limits, s.method].map((x) => `## ${x}`);
+};
+export const REPORT_SECTIONS: readonly string[] = reportSections("en");

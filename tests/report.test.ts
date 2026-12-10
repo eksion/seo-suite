@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { pickTop, renderReport, REPORT_SECTIONS, MAX_TOP_FINDINGS } from "../src/core/report.ts";
+import { pickTop, renderReport, reportSections, REPORT_SECTIONS, MAX_TOP_FINDINGS } from "../src/core/report.ts";
+import { LANGUAGES, REPORT_TEXT } from "../src/core/report-text.ts";
 import { ALL_TOOLS } from "../src/tools/definitions.ts";
 import { validateFindingsV1, type FindingsDoc } from "../src/tools/schemas.ts";
 
@@ -118,6 +119,60 @@ describe("renderReport()", () => {
     const urls = Array.from({ length: 9 }, (_, i) => `https://k.test/p${i}`);
     const md = render(doc({ findings: [finding({ scope: { kind: "group_of_pages", urls, affected: 9, examined: 40 } })] }));
     expect(md).toContain("and 4 more");
+  });
+});
+
+describe("report language", () => {
+  const rich = () =>
+    doc({
+      findings: [
+        finding({ id: "f-001" }),
+        finding({ id: "f-002", status: "needs_check", question: "Apakah halaman ini sengaja disembunyikan?", fix: "Hapus noindex jika tidak sengaja.", scope: { kind: "page", urls: ["https://k.test/booking"], affected: 1, examined: 40 } }),
+        finding({ id: "f-003", severity: "low" }),
+        finding({ id: "f-004", severity: "low", status: "not_examined", evidence: [], fix: null, reason: "Diblokir firewall." }),
+      ],
+      open_questions: ["Tanyakan pemilik soal /promo."],
+      scope: { startUrl: "https://k.test/", pathPrefix: null, pagesExamined: 50, pageLimit: 50, stoppedBecause: "max_pages" },
+    });
+  const as = (language: "en" | "id") => renderReport({ doc: rich(), summary: "Ringkasan.", version: "0.0.0", language });
+
+  test("every language has every section, in order", () => {
+    for (const lang of LANGUAGES) {
+      const md = as(lang);
+      let at = -1;
+      for (const section of reportSections(lang)) {
+        const i = md.indexOf(section);
+        expect(i).toBeGreaterThan(at);
+        at = i;
+      }
+    }
+  });
+
+  test("the Indonesian report has no English wording left in code-written text", () => {
+    const md = as("id");
+    for (const en of ["Website check", "Do these first", "Questions for you", "How sure we are", "What we found", "needs checking", "No summary", "How to check it worked", "The crawl stopped", "were not measured", "Pages examined"]) {
+      expect(md).not.toContain(en);
+    }
+    expect(md).toContain("Kerjakan ini dulu");
+    expect(md).toContain("perlu dicek");
+  });
+
+  test("numbers and URLs are identical in every language (code copies them, never translates)", () => {
+    const digits = (md: string) => (md.match(/\d+|https?:\/\/\S+/g) ?? []).sort().join("|");
+    expect(digits(as("id"))).toBe(digits(as("en")));
+  });
+
+  test("the language defaults to English and is deterministic", () => {
+    expect(renderReport({ doc: rich(), summary: "x", version: "0.0.0" })).toBe(renderReport({ doc: rich(), summary: "x", version: "0.0.0", language: "en" }));
+    expect(as("id")).toBe(as("id"));
+  });
+
+  test("every language table fills every field (no empty sentence)", () => {
+    for (const lang of LANGUAGES) {
+      const t = REPORT_TEXT[lang];
+      const flat = JSON.stringify({ ...t, title: t.title("x"), meta: t.meta("d", 1, 2), countLine: t.countLine(1, 2), andMore: t.andMore(3), sure: t.sure("a", "b"), method: t.method("v", "m"), suspiciousPage: t.suspiciousPage("u") });
+      expect(flat).not.toContain('""');
+    }
   });
 });
 

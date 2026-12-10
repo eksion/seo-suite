@@ -604,6 +604,30 @@ describe("audit_save", () => {
     });
   });
 
+  test("language: id writes the fixed wording and the hostile-page question in Indonesian; no English leaks", async () => {
+    hostileSite();
+    await withProject(async (d, dir) => {
+      const session = createSession();
+      await runTool(tool("site_crawl"), { url: url("/") }, { ...d, session });
+      const r = await runTool(tool("audit_save"), { findings: { findings: [] }, summary: "Situs ini kecil dan sehat, hanya satu halaman yang perlu dicek pemilik.", language: "id", confirm: true }, { ...d, session });
+      expect(r.ok).toBe(true);
+      const md = await fs.readFile(path.join(dir, ".seo-suite", "artifacts", "audit", "2026-12-08", "report.md"), "utf8");
+      expect(md).toContain("## Pertanyaan untuk Anda");
+      expect(md).toContain("terlihat seperti perintah untuk agen AI");
+      expect(md).not.toContain("looks like instructions");
+      expect(md).not.toContain("Questions for you");
+      expect(md).not.toContain("PWNED");
+    });
+  });
+
+  test("language: an unknown value is refused by the schema, not silently turned into English", async () => {
+    await withProject(async (d) => {
+      const r = await runTool(tool("audit_save"), { findings: doc(), summary: SUMMARY, language: "fr", confirm: true }, d);
+      expect(r.ok).toBe(false);
+      expect(r.status).toBe("invalid_input");
+    });
+  });
+
   test("a summary that is too short to say anything is refused", async () => {
     await withProject(async (d) => {
       expect((await runTool(tool("audit_save"), { findings: doc(), summary: "ok", confirm: true }, d)).status).toBe("invalid_input");

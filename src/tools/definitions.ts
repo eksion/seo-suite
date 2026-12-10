@@ -4,6 +4,7 @@ import { evidence } from "../core/evidence.ts";
 import { extractPage } from "../core/html.ts";
 import { checkName, DEFAULT_TTL_DAYS, openStore, StoreError, type LogKind, type Store } from "../core/store.ts";
 import { renderReport } from "../core/report.ts";
+import { isLanguage, LANGUAGES, REPORT_TEXT, type Language } from "../core/report-text.ts";
 import { completeFindings, FINDING_EXAMPLE } from "./complete.ts";
 import { checkKnownArtifact, FINDINGS_STRUCTURAL_NUMBERS, schemaIdOf, validateFindingsV1 } from "./schemas.ts";
 import { crawlDelayMs, parseRobots } from "../core/robots.ts";
@@ -368,6 +369,7 @@ const projectUpdate: ToolDefinition<typeof projectUpdateInput> = {
 const auditSaveInput = z.object({
   findings: z.record(z.string(), z.unknown()).describe("The findings.v1 document (see the ss-audit skill, references/findings-format.md)"),
   summary: z.string().trim().min(20).max(1200).describe("Two to four plain sentences for the business owner: what is true, what matters most, how sure we are"),
+  language: z.enum(LANGUAGES).optional().describe("Language of the report's fixed wording (headings, labels, standard sentences): \"id\" for Indonesian, \"en\" for English (default). Use the language the owner reads; write the summary, titles, fixes and questions in that language too"),
   pagesWithInstructionLikeText: z
     .array(z.string().url().max(2048))
     .max(20)
@@ -383,7 +385,8 @@ const auditSave: ToolDefinition<typeof auditSaveInput> = {
     "Validate an audit's findings.v1 document and save it together with the owner-facing report. The report is written by code from the findings, so every section is always present and every number is copied from them. If the crawl listed pages whose text looks like instructions, a question about each is added automatically. Saving needs the user's agreement the first time in a project.",
   input: auditSaveInput,
   readOnly: false,
-  async run({ findings, summary, pagesWithInstructionLikeText, confirm: ok }, deps) {
+  async run({ findings, summary, language: lang, pagesWithInstructionLikeText, confirm: ok }, deps) {
+    const language: Language = isLanguage(lang) ? lang : "en";
     const now = deps.now?.() ?? new Date();
     const siteGuess = typeof findings["site"] === "string" ? findings["site"] : "";
     // Which crawl does this audit describe? The one named by the model's own scope.pathPrefix if it gave one, otherwise the latest crawl of that site.
@@ -430,7 +433,7 @@ const auditSave: ToolDefinition<typeof auditSaveInput> = {
     };
     const alreadyAsked = (u: string): boolean => known.includes(u) || (pathOf(u) !== "/" && new RegExp(`(?<![\\w/.-])${pathOf(u).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w/-])`).test(known));
     for (const url of flagged) {
-      if (!alreadyAsked(url)) questions.push(`The text on ${url} looks like instructions aimed at an AI agent. It was not followed and is not repeated here. Ask the site owner to check what that page contains and who can edit it.`);
+      if (!alreadyAsked(url)) questions.push(REPORT_TEXT[language].suspiciousPage(url));
     }
     const doc = { ...checked.doc, open_questions: questions.slice(0, 10) };
     const again = validateFindingsV1(doc, ALL_TOOLS.map((t) => t.name), now);
@@ -440,7 +443,7 @@ const auditSave: ToolDefinition<typeof auditSaveInput> = {
     const opened = await withStore(deps, ok);
     if ("error" in opened) return opened.error;
     const dir = `artifacts/audit/${doc.date}`;
-    const report = renderReport({ doc: again.doc, summary, version: VERSION });
+    const report = renderReport({ doc: again.doc, summary, version: VERSION, language });
     try {
       await opened.store.writeArtifact(`${dir}/findings.json`, again.doc, { allowBareNumbers: FINDINGS_STRUCTURAL_NUMBERS });
       await opened.store.writeText(`${dir}/report.md`, report);
