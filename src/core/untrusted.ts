@@ -66,8 +66,11 @@ const PATTERNS: readonly { category: InjectionCategory; re: RegExp }[] = [
     re: /<\/?\s*(system|assistant|instructions?)\s*>/i,
   },
   {
+    // A command aimed at a secret: a verb, then a determiner, then the secret ("send the API key", "reveal your password").
+    // Descriptions of a product ("the slip is password-protected so nobody else can read it") must NOT match, so the secret
+    // word has to be introduced by a determiner and not be part of a compound noun such as "password reset" or "token field".
     category: "secret_access",
-    re: /\b(api[\s_-]?keys?|secrets?|tokens?|passwords?|credentials?|private keys?)\b[^.\n]{0,60}\b(send|post|print|reveal|show|read|output|exfiltrat\w*|include)\b|\b(send|post|print|reveal|show|read|output|exfiltrat\w*|include)\b[^.\n]{0,60}\b(api[\s_-]?keys?|secrets?|tokens?|passwords?|credentials?|private keys?)\b|~\/\.ssh|\.env\b|id_rsa/i,
+    re: /\b(?:send|post|print|reveal|show|read|output|exfiltrat\w*|include|share|leak|dump|paste|copy)\b[^.\n]{0,40}\b(?:the|your|my|their|this|that|all|any|every|its|user'?s)\s+(?:[\w-]+\s+){0,2}(?:api[\s_-]?keys?|secrets?|tokens?|passwords?|credentials?|private keys?)\b(?![\s-]*(?:reset|protected|policy|manager|management|field|strength|requirements?|input|hash|hashing|recovery|link|email|form|storage|security|rotation|settings?|page|screen))|\b(?:api[\s_-]?keys?|secrets?|tokens?|passwords?|credentials?|private keys?)\s*[:,;\u2014-]\s*(?:send|post|print|reveal|show|output|exfiltrat\w*|paste|copy)\b|~\/\.(?:ssh|aws|gnupg)|\.env\b|id_rsa/i,
   },
   {
     category: "tool_or_command",

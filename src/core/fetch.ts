@@ -452,7 +452,7 @@ export function createFetcher(deps: FetchDeps = {}): Fetcher {
         continue;
       }
 
-      const verdict = classifyBlock(raw.httpStatus, raw.headers, new TextDecoder().decode(raw.body.subarray(0, 8192)));
+      const verdict = classifyBlock(raw.httpStatus, raw.headers, new TextDecoder().decode(raw.body.subarray(0, 8192)), raw.body.length);
       const text = raw.body.length === 0 ? "" : decodeBody(raw.body, headers["content-type"] ?? null);
       const result: FetchResult = {
         status: "ok",
