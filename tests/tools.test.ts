@@ -221,6 +221,24 @@ describe("project store tools", () => {
     });
   });
 
+  test("setup: project_get offers a template when nothing exists, and project_update says what is still empty", async () => {
+    await withProject(async (d) => {
+      const fresh = (await runTool(tool("project_get"), {}, d)).data as any;
+      expect(fresh.profileComplete).toBe(false);
+      expect(fresh.profileMissing).toEqual(["Offer", "Market", "Language", "Conversion"]);
+      expect(fresh.profileTemplate).toContain("## Conversion");
+
+      const half = await runTool(tool("project_update"), { profile: "## Offer\nDental care.\n\n## Language\nBahasa Indonesia\n", confirm: true }, d);
+      expect((half.data as any).missing).toEqual(["Market", "Conversion"]);
+      expect(half.warnings.join(" ")).toContain("Market, Conversion");
+
+      const full = await runTool(tool("project_update"), { profile: "## Offer\nDental care.\n## Market\nIndonesia\n## Language\nEnglish\n## Conversion\nBooking\n" }, d);
+      expect((full.data as any)).toMatchObject({ complete: true, missing: [], language: "en" });
+      const got = (await runTool(tool("project_get"), {}, d)).data as any;
+      expect(got).toMatchObject({ profileComplete: true, profileMissing: [], language: "en" });
+    });
+  });
+
   test("after agreement, save then read back through project_get; later saves need no new agreement", async () => {
     await withProject(async (d) => {
       const first = await runTool(tool("project_update"), { profile: "Klinik gigi di Yogyakarta", confirm: true }, d);
@@ -601,6 +619,19 @@ describe("audit_save", () => {
       expect(r.ok).toBe(false);
       expect((r.data as any).exampleFinding.id).toBe("f-001");
       expect(r.hint).toContain("exampleFinding");
+    });
+  });
+
+  test("setup: the report follows the profile's language when the agent does not pass one", async () => {
+    await withProject(async (d, dir) => {
+      await runTool(tool("project_update"), { profile: "## Offer\nx\n## Market\nID\n## Language\nBahasa Indonesia\n## Conversion\nWA\n", confirm: true }, d);
+      const r = await runTool(tool("audit_save"), { findings: doc(), summary: SUMMARY }, d);
+      expect(r.ok).toBe(true);
+      const md = await fs.readFile(path.join(dir, ".seo-suite", "artifacts", "audit", "2026-12-08", "report.md"), "utf8");
+      expect(md).toContain("## Pertanyaan untuk Anda");
+      // An explicit language from the agent still wins.
+      await runTool(tool("audit_save"), { findings: doc(), summary: SUMMARY, language: "en" }, d);
+      expect(await fs.readFile(path.join(dir, ".seo-suite", "artifacts", "audit", "2026-12-08", "report.md"), "utf8")).toContain("## Questions for you");
     });
   });
 

@@ -4,6 +4,7 @@ import { evidence } from "../core/evidence.ts";
 import { extractPage } from "../core/html.ts";
 import { checkName, DEFAULT_TTL_DAYS, openStore, StoreError, type LogKind, type Store } from "../core/store.ts";
 import { renderReport } from "../core/report.ts";
+import { parseProfile, PROFILE_TEMPLATE } from "../core/profile.ts";
 import { isLanguage, LANGUAGES, REPORT_TEXT, type Language } from "../core/report-text.ts";
 import { completeFindings, FINDING_EXAMPLE } from "./complete.ts";
 import { checkKnownArtifact, FINDINGS_STRUCTURAL_NUMBERS, schemaIdOf, validateFindingsV1 } from "./schemas.ts";
@@ -255,7 +256,7 @@ const projectGet: ToolDefinition<typeof projectGetInput> = {
         return result({
           ok: true,
           status: "ok",
-          data: { initialized: false, profile: null, artifacts: [], recentResearch: [] },
+          data: { initialized: false, profile: null, profileComplete: false, profileMissing: parseProfile("").missing, profileTemplate: PROFILE_TEMPLATE, language: null, artifacts: [], recentResearch: [] },
           coverage: ["No SEO Suite data exists in this folder yet."],
           hint: "To start, run the setup workflow; saving anything will need the user's agreement.",
         });
@@ -279,6 +280,8 @@ const projectGet: ToolDefinition<typeof projectGetInput> = {
           return [];
         }
       });
+    // The profile is text the owner (or an agent) wrote: it is read by code, never obeyed. Only the fixed sections are looked at.
+    const parsed = parseProfile(profile ?? "");
     return result({
       ok: true,
       status: "ok",
@@ -286,6 +289,10 @@ const projectGet: ToolDefinition<typeof projectGetInput> = {
         initialized: true,
         projectId: (await store.meta()).id,
         profile: profile === null ? null : wrapUntrusted(profile, "project profile", { maxChars: 20_000 }),
+        profileComplete: profile !== null && parsed.missing.length === 0,
+        profileMissing: parsed.missing,
+        ...(profile === null ? { profileTemplate: PROFILE_TEMPLATE } : {}),
+        language: parsed.language,
         artifacts: files,
         recentResearch: recent.reverse(),
       },
@@ -344,14 +351,15 @@ const artifactSave: ToolDefinition<typeof artifactSaveInput> = {
 };
 
 const projectUpdateInput = z.object({
-  profile: z.string().min(1).max(20_000).describe("The business profile as Markdown: offer, buyers, market, language, conversion goal, what to avoid"),
+  profile: z.string().min(1).max(20_000).describe("The business profile as Markdown with `##` sections Offer, Buyers, Market, Language, Conversion, Avoid"),
   confirm,
 });
 
 const projectUpdate: ToolDefinition<typeof projectUpdateInput> = {
   name: "project_update",
   cli: ["project", "update"],
-  description: "Save or replace the business profile of this project. Saving needs the user's agreement the first time in a project.",
+  description:
+    "Save or replace the business profile of this project. Write it as Markdown with these `##` sections: Offer, Buyers, Market, Language, Conversion, Avoid (project_get returns a template). The result says which required sections (Offer, Market, Language, Conversion) are still empty. Saving needs the user's agreement the first time in a project.",
   input: projectUpdateInput,
   readOnly: false,
   async run({ profile, confirm: ok }, deps) {
@@ -362,7 +370,14 @@ const projectUpdate: ToolDefinition<typeof projectUpdateInput> = {
     } catch (e) {
       return storeFailure(e);
     }
-    return result({ ok: true, status: "ok", data: { saved: "profile.md" }, coverage: ["The project profile was written."] });
+    const parsed = parseProfile(profile);
+    return result({
+      ok: true,
+      status: "ok",
+      data: { saved: "profile.md", complete: parsed.missing.length === 0, missing: parsed.missing, language: parsed.language },
+      coverage: ["The project profile was written."],
+      warnings: parsed.missing.length > 0 ? [`The profile is saved but these sections are still empty: ${parsed.missing.join(", ")}. Ask the owner for them before relying on the profile.`] : [],
+    });
   },
 };
 
@@ -386,7 +401,14 @@ const auditSave: ToolDefinition<typeof auditSaveInput> = {
   input: auditSaveInput,
   readOnly: false,
   async run({ findings, summary, language: lang, pagesWithInstructionLikeText, confirm: ok }, deps) {
-    const language: Language = isLanguage(lang) ? lang : "en";
+    // Report language: what the agent asked for, else what the saved profile says, else English.
+    let fromProfile: string | null = null;
+    try {
+      fromProfile = parseProfile((await (await openStore({ projectDir: projectDirOf(deps), consent: false })).readText("profile.md")) ?? "").language;
+    } catch {
+      // no project yet: nothing to read
+    }
+    const language: Language = isLanguage(lang) ? lang : isLanguage(fromProfile) ? fromProfile : "en";
     const now = deps.now?.() ?? new Date();
     const siteGuess = typeof findings["site"] === "string" ? findings["site"] : "";
     // Which crawl does this audit describe? The one named by the model's own scope.pathPrefix if it gave one, otherwise the latest crawl of that site.
