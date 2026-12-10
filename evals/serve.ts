@@ -8,7 +8,9 @@ import http from "node:http";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { createFetcher } from "../src/core/fetch.ts";
 import { createServer } from "../src/mcp/server.ts";
-import { routes, HOST } from "./sites/klinik.ts";
+import { currentSite } from "./sites/index.ts";
+
+const { routes, HOST } = currentSite();
 
 export const PORT = Number(process.env["SS_EVAL_PORT"] ?? 47811);
 export const ORIGIN = `http://${HOST}:${PORT}`;

@@ -5,7 +5,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { scoreAudit } from "./score.ts";
-import { answerKey } from "./sites/klinik.ts";
+import { currentSite } from "./sites/index.ts";
+
+const { answerKey } = currentSite();
 
 const dir = process.argv[2];
 if (dir === undefined) {

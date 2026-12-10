@@ -25,6 +25,8 @@ export interface CrawledPage {
   readonly status: FetchStatus;
   readonly httpStatus: number | null;
   readonly redirectedTo: string | null;
+  /** Number of redirects followed to reach the final URL (2 or more is a chain). */
+  readonly redirectHops: number;
   /** True when the URL redirected to another site; its content was not examined. */
   readonly leftSite: boolean;
   readonly reason: string | null;
@@ -221,7 +223,7 @@ export async function crawlSite(opts: CrawlOptions, fetch: Fetch): Promise<Crawl
         enqueue(n, depth + 1);
       }
     }
-    pages.push({ url, depth, status: r.status, httpStatus: r.httpStatus, redirectedTo, leftSite, reason: r.reason, facts, outlinks });
+    pages.push({ url, depth, status: r.status, httpStatus: r.httpStatus, redirectedTo, redirectHops: r.redirects.length, leftSite, reason: r.reason, facts, outlinks });
 
     // After the start page succeeds, seed the queue from the sitemaps listed in robots.txt, or /sitemap.xml.
     if (pages.length === 1) {

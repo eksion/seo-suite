@@ -137,6 +137,21 @@ describe("crawlSite()", () => {
     expect(requested.filter((u) => u === "/new").length).toBe(1);
   });
 
+  test("a redirect chain records its hop count (a single redirect is 1)", async () => {
+    setSite({
+      "/": page("Home", ["/a", "/single"]),
+      "/a": { status: 301, body: "", headers: { location: "/b" } },
+      "/b": { status: 301, body: "", headers: { location: "/c" } },
+      "/c": page("C"),
+      "/single": { status: 301, body: "", headers: { location: "/c" } },
+    });
+    const r = await crawlSite({ startUrl: `${base()}/`, useSitemap: false }, fetcher());
+    const hops = (p: string) => r.pages.find((x) => new URL(x.url).pathname === p)?.redirectHops;
+    expect(hops("/a")).toBe(2);
+    expect(hops("/single")).toBe(1);
+    expect(hops("/")).toBe(0);
+  });
+
   test("a redirect to another site is recorded, but the other site's page is not treated as this site's content", async () => {
     const other = http.createServer((_q, res) => {
       res.setHeader("content-type", "text/html");

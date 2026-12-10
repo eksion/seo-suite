@@ -18,6 +18,7 @@ When unsure between proven and needs_check, choose needs_check.
 |---|---|---|
 | `httpErrors` (4xx/5xx) on pages the site links to | proven | A page the site itself links to that errors is a real problem. Split by 404 vs 5xx. |
 | `redirects` between pages on the same site | needs_check, low | One redirect is normal. Many internal links pointing at redirecting URLs is a small clean-up. Chains need `page_inspect` to confirm. |
+| `redirectChains` (2 or more hops) | needs_check, low | Name the first URL and the final URL from `samples.redirectChains`. Each extra hop slows the page and loses link value; the fix is to link straight to the final URL. |
 | `redirectsOffSite` | info | Not a defect; mention only if a lot of internal links leave the site. |
 | `missingTitle`, `duplicateTitles` | proven | A page without a title, or two pages with the same title, is established by the HTML. Whether it hurts depends on the page, so set severity by how important the pages are. |
 | `missingDescription` | proven, low | Not a ranking factor. Matters for how results look. Do not list it first. |

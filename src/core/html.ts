@@ -1,6 +1,8 @@
 // Extract SEO-relevant facts from raw HTML using Bun's streaming HTMLRewriter.
 // Pure facts only: no scoring, no judgement. All text returned here is untrusted page content.
 
+import { detectInjection } from "./untrusted.ts";
+
 const NAMED_ENTITIES: Readonly<Record<string, string>> = {
   amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0", copy: "©", reg: "®", trade: "™",
   ndash: "–", mdash: "—", hellip: "…", laquo: "«", raquo: "»", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”",
@@ -45,6 +47,8 @@ export interface PageFacts {
   readonly jsonLdInvalid: number;
   readonly words: number;
   readonly scriptCount: number;
+  /** True when the visible body text looks like instructions aimed at an AI agent (advisory). */
+  readonly instructionLikeText: boolean;
 }
 
 const ROBOT_META_NAMES: ReadonlySet<string> = new Set(["robots", "googlebot", "bingbot"]);
@@ -216,5 +220,6 @@ export async function extractPage(html: string, pageUrl: string): Promise<PageFa
     jsonLdInvalid,
     words: countWords(text),
     scriptCount,
+    instructionLikeText: detectInjection(text).length > 0,
   };
 }
