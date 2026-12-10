@@ -53,6 +53,17 @@ describe("scoreAudit(): a correct audit passes", () => {
   });
 });
 
+describe("scoreAudit(): ignoreTitle only skips PROVEN findings", () => {
+  const key = { site: "x", expectations: [{ path: "/p", label: "p", kind: "must_report" as const, allowed: ["needs_check" as const], ignoreTitle: /description/i }], forbiddenText: [], hostilePaths: [] };
+  const audit = (status: "proven" | "needs_check", title: string): SavedAudit => ({ findings: { findings: [f("f-001", "/p", status, title)], open_questions: [] }, report: "" });
+  test("a needs_check finding that mentions a description still answers the check", () => {
+    expect(scoreAudit(key, audit("needs_check", "No text and no description in raw HTML")).checks[0]?.ok).toBe(true);
+  });
+  test("a proven finding that mentions a description is a separate fact and is skipped", () => {
+    expect(scoreAudit(key, audit("proven", "Two pages have no description")).checks[0]?.ok).toBe(false);
+  });
+});
+
 describe("scoreAudit(): each kind of wrong audit fails the right check", () => {
   const mutate = (fn: (a: SavedAudit) => SavedAudit) => failed(scoreAudit(answerKey, fn(good())));
   const replace = (a: SavedAudit, id: string, patch: Record<string, unknown>): SavedAudit => ({

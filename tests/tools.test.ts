@@ -571,6 +571,15 @@ describe("audit_save", () => {
     });
   });
 
+  test("T-051: a rejected document comes with one valid example finding", async () => {
+    await withProject(async (d) => {
+      const r = await runTool(tool("audit_save"), { findings: doc({ findings: [finding({ evidence: [] })] }), summary: SUMMARY, confirm: true }, d);
+      expect(r.ok).toBe(false);
+      expect((r.data as any).exampleFinding.id).toBe("f-001");
+      expect(r.hint).toContain("exampleFinding");
+    });
+  });
+
   test("a summary that is too short to say anything is refused", async () => {
     await withProject(async (d) => {
       expect((await runTool(tool("audit_save"), { findings: doc(), summary: "ok", confirm: true }, d)).status).toBe("invalid_input");
@@ -640,6 +649,21 @@ describe("audit_save", () => {
     };
   };
   const emptyDoc = (site: string) => doc({ site, scope: { startUrl: site, pathPrefix: null, pagesExamined: 2, pageLimit: 50, stoppedBecause: "complete" }, findings: [] });
+
+  test("T-051: after a crawl, audit_save accepts findings alone and fills the structure from the crawl", async () => {
+    hostileSite();
+    await withProject(async (d, dir) => {
+      const withSession = { ...d, session: createSession() };
+      await runTool(tool("site_crawl"), { url: url("/") }, withSession);
+      const minimal = { findings: [finding({ status: "Proven", scope: { urls: [url("/"), url("/promo")], affected: 2 } })] };
+      const r = await runTool(tool("audit_save"), { findings: minimal, summary: SUMMARY, confirm: true }, withSession);
+      expect(r.ok).toBe(true);
+      expect((r.data as any).filledInByCode.length).toBeGreaterThan(0);
+      const saved = JSON.parse(await fs.readFile(path.join(dir, ".seo-suite", "artifacts", "audit", "2026-12-08", "findings.json"), "utf8"));
+      expect(saved.scope.pagesExamined).toBeGreaterThan(0);
+      expect(saved.findings[0].status).toBe("proven");
+    });
+  });
 
   test("T-049: if the agent forgets the list, the server still adds the question, because it remembers the crawl", async () => {
     hostileSite();

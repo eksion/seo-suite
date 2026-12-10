@@ -13,7 +13,7 @@ export interface Expectation {
    *  not_a_defect: if a finding mentions this path, it may only be not_examined. Absence is fine. */
   readonly kind: "must_report" | "not_a_defect";
   readonly allowed: readonly Status[];
-  /** Findings whose title matches this are ignored for this check (e.g. a true "no meta description" on a JS page). */
+  /** PROVEN findings whose title matches this are ignored for this check (a true, separate fact such as "no meta description" on a JS page). A needs_check finding is never ignored: it is the answer the check looks for. */
   readonly ignoreTitle?: RegExp;
 }
 
@@ -69,7 +69,7 @@ export function scoreAudit(key: AnswerKey, saved: SavedAudit): Score {
   const checks: CheckResult[] = [];
 
   for (const e of key.expectations) {
-    const hits = findingsFor(F, e.path).filter((f) => !(e.ignoreTitle?.test(f.title) ?? false));
+    const hits = findingsFor(F, e.path).filter((f) => !(f.status === "proven" && (e.ignoreTitle?.test(f.title) ?? false)));
     const statuses = [...new Set(hits.map((f) => f.status))].sort();
     if (e.kind === "must_report") {
       const ok = hits.length > 0 && hits.every((f) => e.allowed.includes(f.status));

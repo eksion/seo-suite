@@ -2,6 +2,7 @@
 
 import type { z } from "zod";
 import type { FetchStatus } from "../core/fetch.ts";
+import type { CrawlFacts } from "./complete.ts";
 
 export type ToolStatus = "ok" | "confirmation_required" | "invalid_input" | "error" | FetchStatus;
 
@@ -24,9 +25,11 @@ export interface ToolResult<D = unknown> {
 export interface Session {
   /** Pages whose text looked like instructions, per site (host without "www."), from the latest crawl of that site. */
   readonly flaggedPages: Map<string, readonly string[]>;
+  /** Structural facts of the latest crawl per site, so audit_save can fill in the scope itself. */
+  readonly crawls: Map<string, CrawlFacts>;
 }
 
-export const createSession = (): Session => ({ flaggedPages: new Map() });
+export const createSession = (): Session => ({ flaggedPages: new Map(), crawls: new Map() });
 
 /** Same key for www and non-www, any scheme and port. */
 export function siteKeyOf(url: string): string {

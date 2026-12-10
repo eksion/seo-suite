@@ -2,6 +2,8 @@
 
 Pass this document to `audit_save` as `findings`, together with a `summary`. Use the `today` value from `capabilities_get` for `date`. The tool checks the document and returns what to fix if it is invalid. Unknown fields are rejected on purpose. The tool also writes `findings.json` and the report for you.
 
+**Short form.** After `site_crawl`, you may pass only `findings` (and `open_questions`, `coverage` if you have any). The tool fills in `schema`, `site`, `date`, `mode`, and the whole top-level `scope` from the crawl, and for a single-page finding it fills in `scope.kind`, `affected` and `examined`. It also accepts `Needs Check` or `HIGH` and writes `needs_check` or `high`. It never fills in `severity`, `effort`, `confidence`, `fix` or evidence: those are your judgement. If a document is rejected, `data.exampleFinding` shows one valid finding to copy.
+
 ```json
 {
   "schema": "findings.v1",
