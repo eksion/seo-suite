@@ -685,7 +685,7 @@ const siteCrawl: ToolDefinition<typeof crawlInput> = {
         hint:
           first === undefined
             ? "Give an absolute URL such as https://example.com/."
-            : (failure({ ...first, url: first.url, redirects: [], blockVendor: null, headers: {}, contentType: null, body: null, bytes: 0 }).hint ??
+            : (failure({ ...first, url: first.url, redirects: [], redirectStatuses: [], setCookies: [], blockVendor: null, headers: {}, contentType: null, body: null, bytes: 0 }).hint ??
               "Check that the site is online and public. If it blocks crawlers, this is not a defect of the site."),
       });
     }

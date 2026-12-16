@@ -4,6 +4,9 @@
 import type { FetchOptions, FetchResult, FetchStatus } from "./fetch.ts";
 import { extractPage, type PageFacts } from "./html.ts";
 import { parseSitemap } from "./sitemap.ts";
+import { scanPage, type PageScan } from "./onpage.ts";
+import { scanHreflang, type HreflangFacts } from "./hreflang.ts";
+import { extractJsonLd } from "./schema-check.ts";
 
 export interface CrawlOptions {
   readonly startUrl: string;
@@ -33,6 +36,27 @@ export interface CrawledPage {
   readonly facts: PageFacts | null;
   /** Internal links found on this page (same site, normalised, deduplicated). */
   readonly outlinks: readonly string[];
+  /** Facts for the deeper checks, scanned once while the HTML is in memory. Null when the page was not examined. */
+  readonly deep: DeepFacts | null;
+}
+
+/** What the per-check modules need from one page. The HTML itself is never kept. */
+export interface DeepFacts {
+  readonly scan: PageScan;
+  readonly hreflang: HreflangFacts;
+  readonly schema: { readonly blocks: readonly unknown[]; readonly invalidBlocks: number; readonly microdata: boolean; readonly rdfa: boolean };
+}
+
+/** One sitemap file as read: kept so the sitemap checks can examine entries, sizes and dates. */
+export interface SitemapFileFacts {
+  readonly url: string;
+  readonly bytes: number;
+  readonly kind: "urlset" | "sitemapindex" | "unknown";
+  readonly urls: readonly { readonly loc: string; readonly lastmod: string | null }[];
+  readonly invalid: number;
+  readonly truncated: boolean;
+  /** The raw XML, kept only so hreflang alternates can be read from it. Dropped before anything is saved. */
+  readonly xml: string;
 }
 
 export interface CrawlResult {
@@ -50,6 +74,8 @@ export interface CrawlResult {
   /** URLs known but not fetched, grouped by reason. Counts only, plus a short sample. */
   readonly notFetched: Readonly<Record<string, { readonly count: number; readonly sample: readonly string[] }>>;
   readonly stoppedBecause: "complete" | "max_pages" | "max_depth_only" | "start_failed";
+  /** Every sitemap file that was read, for the sitemap and hreflang checks. */
+  readonly sitemapFiles: readonly SitemapFileFacts[];
 }
 
 const HARD_MAX_PAGES = 500;
@@ -94,10 +120,11 @@ class Tally {
   }
 }
 
-async function readSitemaps(fetch: Fetch, origin: URL, hints: readonly string[]): Promise<{ found: string[]; urls: string[]; invalid: number; truncated: boolean; otherHosts: { count: number; hosts: string[] } }> {
+async function readSitemaps(fetch: Fetch, origin: URL, hints: readonly string[]): Promise<{ found: string[]; urls: string[]; invalid: number; truncated: boolean; otherHosts: { count: number; hosts: string[] }; files: SitemapFileFacts[] }> {
   const queue = hints.length > 0 ? [...hints] : [new URL("/sitemap.xml", origin).href];
   const seen = new Set<string>();
   const found: string[] = [];
+  const files: SitemapFileFacts[] = [];
   const urls: string[] = [];
   let invalid = 0;
   let truncated = false;
@@ -126,6 +153,7 @@ async function readSitemaps(fetch: Fetch, origin: URL, hints: readonly string[])
     const parsed = parseSitemap(r.body);
     if (parsed.kind === "unknown") continue;
     found.push(next);
+    files.push({ url: next, bytes: r.bytes, kind: parsed.kind, urls: parsed.urls, invalid: parsed.invalid, truncated: parsed.truncated, xml: r.body });
     invalid += parsed.invalid;
     truncated ||= parsed.truncated;
     for (const s of parsed.sitemaps) queue.push(s.loc);
@@ -148,7 +176,17 @@ async function readSitemaps(fetch: Fetch, origin: URL, hints: readonly string[])
     }
   }
   if (queue.length > 0) truncated = true;
-  return { found, urls, invalid, truncated, otherHosts: other };
+  return { found, urls, invalid, truncated, otherHosts: other, files };
+}
+
+/** Scan one page for the deeper checks while its HTML is in memory. Never throws: a scan failure just leaves the page without deep facts. */
+async function scanDeep(html: string, url: string, headers: Readonly<Record<string, string>>): Promise<DeepFacts | null> {
+  try {
+    const [scan, schema] = await Promise.all([scanPage(html, url, headers), extractJsonLd(html)]);
+    return { scan, hreflang: scanHreflang(html, url), schema };
+  } catch {
+    return null;
+  }
 }
 
 export async function crawlSite(opts: CrawlOptions, fetch: Fetch): Promise<CrawlResult> {
@@ -157,7 +195,7 @@ export async function crawlSite(opts: CrawlOptions, fetch: Fetch): Promise<Crawl
   const start = normalizeUrl(opts.startUrl);
   const empty = { found: [], urls: 0, invalid: 0, truncated: false, otherHosts: { count: 0, hosts: [] } };
   if (start === null) {
-    return { startUrl: opts.startUrl, origin: "", pages: [], sitemap: empty, notFetched: {}, stoppedBecause: "start_failed" };
+    return { startUrl: opts.startUrl, origin: "", pages: [], sitemap: empty, notFetched: {}, stoppedBecause: "start_failed", sitemapFiles: [] };
   }
   const startUrl = new URL(start);
   const site = siteKey(startUrl.host);
@@ -187,6 +225,7 @@ export async function crawlSite(opts: CrawlOptions, fetch: Fetch): Promise<Crawl
 
   // The start page first, so the result always says whether the site itself was reachable.
   let sitemapInfo = empty as CrawlResult["sitemap"];
+  let sitemapFiles: readonly SitemapFileFacts[] = [];
   let stopped: CrawlResult["stoppedBecause"] = "complete";
 
   while (queue.length > 0) {
@@ -206,12 +245,14 @@ export async function crawlSite(opts: CrawlOptions, fetch: Fetch): Promise<Crawl
       if (i >= 0) queue.splice(i, 1);
     }
     let facts: PageFacts | null = null;
+    let deep: DeepFacts | null = null;
     const outlinks: string[] = [];
     // A redirect that leaves the audited site ends here: the other site's page is not this site's content.
     const leftSite = redirectedTo !== null && siteKey(new URL(redirectedTo).host) !== site;
 
     if (!leftSite && r.status === "ok" && r.body !== null && (r.httpStatus ?? 0) < 400) {
       facts = await extractPage(r.body, r.url);
+      deep = await scanDeep(r.body, r.url, r.headers);
       const seen = new Set<string>();
       for (const link of facts.links) {
         if (link.kind !== "internal" && link.kind !== "external") continue;
@@ -223,7 +264,7 @@ export async function crawlSite(opts: CrawlOptions, fetch: Fetch): Promise<Crawl
         enqueue(n, depth + 1);
       }
     }
-    pages.push({ url, depth, status: r.status, httpStatus: r.httpStatus, redirectedTo, redirectHops: r.redirects.length, leftSite, reason: r.reason, facts, outlinks });
+    pages.push({ url, depth, status: r.status, httpStatus: r.httpStatus, redirectedTo, redirectHops: r.redirects.length, leftSite, reason: r.reason, facts, outlinks, deep });
 
     // After the start page succeeds, seed the queue from the sitemaps listed in robots.txt, or /sitemap.xml.
     if (pages.length === 1) {
@@ -238,11 +279,12 @@ export async function crawlSite(opts: CrawlOptions, fetch: Fetch): Promise<Crawl
           : [];
         const sm = await readSitemaps(fetch, startUrl, hints);
         sitemapInfo = { found: sm.found, urls: sm.urls.length, invalid: sm.invalid, truncated: sm.truncated, otherHosts: sm.otherHosts };
+        sitemapFiles = sm.files;
         for (const u of sm.urls) enqueue(u, 1);
       }
     }
   }
 
   if (stopped === "complete" && skipped.toJSON()["max_depth"] !== undefined && queue.length === 0) stopped = "max_depth_only";
-  return { startUrl: start, origin: startUrl.origin, pages, sitemap: sitemapInfo, notFetched: skipped.toJSON(), stoppedBecause: stopped };
+  return { startUrl: start, origin: startUrl.origin, pages, sitemap: sitemapInfo, notFetched: skipped.toJSON(), stoppedBecause: stopped, sitemapFiles };
 }

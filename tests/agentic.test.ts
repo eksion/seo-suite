@@ -34,6 +34,8 @@ const result = (url: string, r: Route): FetchResult => ({
   headers: r.headers ?? {},
   body: r.body ?? "",
   bytes: (r.body ?? "").length,
+  redirectStatuses: [],
+  setCookies: [],
   redirects: [],
   reason: null,
   blockVendor: null,

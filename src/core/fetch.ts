@@ -64,6 +64,10 @@ export interface FetchResult {
   readonly body: string | null;
   readonly bytes: number;
   readonly redirects: readonly string[];
+  /** HTTP status of each redirect hop, in order (same length as `redirects`). */
+  readonly redirectStatuses: readonly number[];
+  /** Raw Set-Cookie lines of the final response. Only the transport checks read them, and only the cookie NAMES leave that module. */
+  readonly setCookies: readonly string[];
   readonly reason: string | null;
   readonly blockVendor: string | null;
 }
@@ -143,6 +147,11 @@ function resolveOptions(o: FetchOptions): Resolved {
     maxRetries: o.maxRetries ?? DEFAULTS.maxRetries,
     tlsCa: o.tlsCa,
   };
+}
+
+function cookieLines(h: HeaderBag): string[] {
+  const v = Object.entries(h).find(([k]) => k.toLowerCase() === "set-cookie")?.[1];
+  return v === undefined ? [] : Array.isArray(v) ? [...v] : [v as string];
 }
 
 function flattenHeaders(h: HeaderBag): Record<string, string> {
@@ -408,7 +417,8 @@ export function createFetcher(deps: FetchDeps = {}): Fetcher {
 
   async function followRedirects(rawUrl: string, o: Resolved, f: FollowOptions): Promise<FetchResult> {
     const redirects: string[] = [];
-    const base = { redirects, headers: {}, contentType: null, body: null, bytes: 0, httpStatus: null, blockVendor: null } as const;
+    const redirectStatuses: number[] = [];
+    const base = { redirects, redirectStatuses, setCookies: [] as string[], headers: {}, contentType: null, body: null, bytes: 0, httpStatus: null, blockVendor: null } as const;
     const failed = (status: FetchStatus, url: string, reason: string): FetchResult => ({ ...base, status, url, reason });
 
     let parsed = parseSafeUrl(rawUrl, o.allowedPorts);
@@ -448,6 +458,7 @@ export function createFetcher(deps: FetchDeps = {}): Fetcher {
           return failed("ssrf_rejected", parsed.url.href, "redirect from https to http (downgrade) rejected");
         }
         redirects.push(parsed.url.href);
+        redirectStatuses.push(raw.httpStatus);
         current = parsed.url;
         continue;
       }
@@ -463,6 +474,8 @@ export function createFetcher(deps: FetchDeps = {}): Fetcher {
         body: method === "HEAD" ? null : text,
         bytes: raw.body.length,
         redirects,
+        redirectStatuses,
+        setCookies: cookieLines(raw.headers),
         reason: null,
         blockVendor: null,
       };

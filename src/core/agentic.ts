@@ -157,6 +157,8 @@ const failure = (url: string, reason: string): FetchResult => ({
   body: null,
   bytes: 0,
   redirects: [],
+  redirectStatuses: [],
+  setCookies: [],
   reason,
   blockVendor: null,
 });
