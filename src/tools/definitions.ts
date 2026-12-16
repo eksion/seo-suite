@@ -12,6 +12,8 @@ import { checkKnownArtifact, FINDINGS_STRUCTURAL_NUMBERS, schemaIdOf, validateFi
 import { crawlDelayMs, parseRobots } from "../core/robots.ts";
 import { detectInjection, FIELD_CAPS, wrapUntrusted } from "../core/untrusted.ts";
 import { PRODUCT_TOKEN, VERSION } from "../core/version.ts";
+import { runAuditChecks } from "../core/audit-checks.ts";
+import { defaultTlsProbe } from "../core/tls-probe.ts";
 import { recallFlagged, rememberFlagged } from "./flagged.ts";
 import { entriesForSite, inScope, result, scopeKeyOf, siteKeyOf, type ToolDefinition, type ToolDeps } from "./types.ts";
 
@@ -690,6 +692,7 @@ const siteCrawl: ToolDefinition<typeof crawlInput> = {
       });
     }
     const summary = summarizeCrawl(r.pages);
+    const deep = await runAuditChecks(r, { fetch: deps.fetch, tlsProbe: deps.tlsProbe ?? defaultTlsProbe, ...(deps.now ? { now: () => deps.now?.().getTime() ?? Date.now() } : {}) });
     // Remember which pages looked hostile, so audit_save can report them even if the agent forgets to pass the list.
     const scopeKey = scopeKeyOf(r.startUrl, pathPrefix);
     // Delete first so that "latest crawl" is the last entry of the map even when the scope was crawled before.
@@ -778,10 +781,13 @@ const siteCrawl: ToolDefinition<typeof crawlInput> = {
         pagesWithInstructionLikeText: summary.suspiciousSample,
         counts: summary.counts,
         samples: summary.samples,
+        checks: deep.checks,
+        checksNotRun: deep.groupsNotRun,
         saved,
       },
       coverage: [
         `${r.pages.length} URLs requested, ${summary.examined} pages examined from raw HTML.`,
+        `${deep.checks.length} deterministic checks reported (transport and security, on-page, sitemap, hreflang, structured data, AI-crawler access). Each says proven, needs_check or not_examined.`,
         "JavaScript rendering was not checked.",
         "Counts are facts from HTML; whether each one matters is a judgement for the audit.",
       ],

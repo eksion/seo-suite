@@ -3,7 +3,9 @@
 // ONE handshake that does not abort on a bad certificate, so the dates and protocol can still be read; trust and host
 // name are judged from what Node reports. Nothing is ever sent after the handshake.
 
+import dns from "node:dns/promises";
 import tls from "node:tls";
+import { isPublicIp } from "./ip.ts";
 import type { TlsProbe, TlsProbeResult } from "./transport.ts";
 
 export interface TlsProbeDeps {
@@ -87,3 +89,13 @@ export function createTlsProbe(deps: TlsProbeDeps): TlsProbe {
     };
   };
 }
+
+/** The resolver the real probe uses: the first PUBLIC address of the host, or null. Private and loopback answers are never connected to. */
+export async function resolveFirstPublic(host: string): Promise<{ address: string; family: 4 | 6 } | null> {
+  const rows = await dns.lookup(host, { all: true, verbatim: true });
+  const hit = rows.find((r) => (r.family === 4 || r.family === 6) && isPublicIp(r.address));
+  return hit === undefined ? null : { address: hit.address, family: hit.family as 4 | 6 };
+}
+
+/** The probe tools use when none is injected. */
+export const defaultTlsProbe: TlsProbe = createTlsProbe({ resolvePublic: resolveFirstPublic });

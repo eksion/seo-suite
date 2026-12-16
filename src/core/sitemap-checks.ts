@@ -139,10 +139,10 @@ function crawledInSitemap(input: SitemapChecksInput): { page: CrawledPageInput; 
   });
 }
 
-const pageCheck = (rows: { page: CrawledPageInput; loc: string }[], id: string, status: CheckStatus, severity: CheckSeverity, wording: string, pick: (p: CrawledPageInput) => boolean): CheckResult | null => {
+const pageCheck = (rows: { page: CrawledPageInput; loc: string }[], id: string, status: CheckStatus, severity: CheckSeverity, wording: readonly [one: string, many: string], pick: (p: CrawledPageInput) => boolean): CheckResult | null => {
   const hit = rows.filter((r) => pick(r.page));
   if (hit.length === 0) return null;
-  return result(id, status, severity, `${plural(hit.length, "sitemap URL", "sitemap URLs")} ${wording}.`, hit.map((h) => h.loc), hit.length, { examined: rows.length });
+  return result(id, status, severity, `${plural(hit.length, "sitemap URL", "sitemap URLs")} ${hit.length === 1 ? wording[0] : wording[1]}.`, hit.map((h) => h.loc), hit.length, { examined: rows.length });
 };
 
 function crawlChecks(input: SitemapChecksInput): CheckResult[] {
@@ -150,11 +150,11 @@ function crawlChecks(input: SitemapChecksInput): CheckResult[] {
   if (rows.length === 0) return [];
   const httpsSite = new URL(input.origin).protocol === "https:";
   return [
-    pageCheck(rows, "sitemap-url-not-200", "proven", "high", "do not answer with HTTP 200", (p) => p.redirectedTo === null && p.httpStatus !== null && p.httpStatus !== 200),
-    pageCheck(rows, "sitemap-url-redirects", "proven", "low", "redirect to another URL (a sitemap should list final URLs)", (p) => p.redirectedTo !== null),
-    pageCheck(rows, "sitemap-url-noindex", "proven", "high", "carry a noindex directive although the sitemap lists them (contradiction)", (p) => p.noindex),
-    pageCheck(rows, "sitemap-url-non-canonical", "needs_check", "medium", "declare a canonical URL that points elsewhere", (p) => p.canonical !== null && !sameUrl(p.canonical, p.redirectedTo ?? p.url)),
-    httpsSite ? pageCheck(rows, "sitemap-url-http-on-https-site", "proven", "medium", "use http:// although the site is served over https", (p) => p.url.startsWith("http://")) : null,
+    pageCheck(rows, "sitemap-url-not-200", "proven", "high", ["does not answer with HTTP 200", "do not answer with HTTP 200"], (p) => p.redirectedTo === null && p.httpStatus !== null && p.httpStatus !== 200),
+    pageCheck(rows, "sitemap-url-redirects", "proven", "low", ["redirects to another URL (a sitemap should list final URLs)", "redirect to another URL (a sitemap should list final URLs)"], (p) => p.redirectedTo !== null),
+    pageCheck(rows, "sitemap-url-noindex", "proven", "high", ["carries a noindex directive although the sitemap lists it (contradiction)", "carry a noindex directive although the sitemap lists them (contradiction)"], (p) => p.noindex),
+    pageCheck(rows, "sitemap-url-non-canonical", "needs_check", "medium", ["declares a canonical URL that points elsewhere", "declare a canonical URL that points elsewhere"], (p) => p.canonical !== null && !sameUrl(p.canonical, p.redirectedTo ?? p.url)),
+    httpsSite ? pageCheck(rows, "sitemap-url-http-on-https-site", "proven", "medium", ["uses http:// although the site is served over https", "use http:// although the site is served over https"], (p) => p.url.startsWith("http://")) : null,
   ].filter((r): r is CheckResult => r !== null);
 }
 

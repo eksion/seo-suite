@@ -70,6 +70,8 @@ export interface ToolDeps {
   /** The user's project folder; the store lives in `<projectDir>/.seo-suite/`. Defaults to the working directory. */
   readonly projectDir?: string | undefined;
   readonly now?: (() => Date) | undefined;
+  /** Certificate and protocol probe for the transport checks. Defaults to the real node:tls probe. */
+  readonly tlsProbe?: import("../core/transport.ts").TlsProbe | undefined;
   /** Memory for this session. When absent, tools fall back to what the caller passes explicitly. */
   readonly session?: Session | undefined;
 }
