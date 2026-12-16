@@ -284,6 +284,8 @@ function closeNode(s: Draft, node: Node): void {
   if (idx > 0) popTo(s, idx);
 }
 
+const isShadowRoot = (e: El): boolean => e.hasAttribute("shadowrootmode") || e.hasAttribute("shadowroot");
+
 function pushNode(s: Draft, tag: string, e: El, parent: Node): void {
   if (s.stack.length > DOM_DEPTH_TRACKING_CAP) {
     s.maxDepth = Math.max(s.maxDepth, s.stack.length);
@@ -297,7 +299,8 @@ function pushNode(s: Draft, tag: string, e: El, parent: Node): void {
       : null;
   const node: Node = {
     tag, chrome, own, children: 0,
-    skip: parent.skip || SKIP_TEXT.has(tag),
+    // A plain <template> is inert, but a declarative shadow root (<template shadowrootmode>) IS rendered content.
+    skip: parent.skip || (SKIP_TEXT.has(tag) && !(tag === "template" && isShadowRoot(e))),
     inSvg: parent.inSvg || tag === "svg",
     main: parent.main || tag === "main",
     anchor: own ?? parent.anchor,

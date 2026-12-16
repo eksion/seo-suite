@@ -394,3 +394,23 @@ describe("site-wide aggregation", () => {
     for (const r of await run(html, "https://klinik.test/A_b?id=1")) expect(known.has(r.id)).toBe(true);
   });
 });
+
+describe("declarative shadow DOM (found on developer.mozilla.org)", () => {
+  const scan = async (body: string) => scanPage(`<!doctype html><html lang="en"><head><title>A title that is long enough</title></head><body>${body}</body></html>`, "https://x.test/", {});
+  test("links inside <template shadowrootmode> have their text counted: not flagged as link without text", async () => {
+    const s = await scan('<x-menu><template shadowrootmode="open"><ul><li><a href="/de/">Deutsch</a></li></ul></template></x-menu>');
+    expect(s.links.withoutText).toBe(0);
+  });
+  test("the legacy shadowroot attribute works the same", async () => {
+    const s = await scan('<x-menu><template shadowroot="open"><a href="/de/">Deutsch</a></template></x-menu>');
+    expect(s.links.withoutText).toBe(0);
+  });
+  test("an ordinary inert <template> is still skipped, so its text does not count as page content", async () => {
+    const s = await scan("<template><p>hidden words that are never shown to anyone</p></template><p>shown</p>");
+    expect(s.words).toBeLessThan(4);
+  });
+  test("an empty link is still flagged inside a shadow root", async () => {
+    const s = await scan('<template shadowrootmode="open"><a href="/x"></a></template>');
+    expect(s.links.withoutText).toBe(1);
+  });
+});
