@@ -341,7 +341,7 @@ const NODE_CHECKS: readonly NodeCheck[] = [
   {
     id: "schema-faqpage-info", status: "needs_check", severity: "info",
     count: (ns) => ns.filter((n) => n.types.includes("FAQPage")).length,
-    summary: (i, p) => `${plural(i, "FAQPage object", "FAQPage objects")} ${on(p)}: Google retired FAQ rich results for all sites, so it brings no search result benefit.`,
+    summary: (i, p) => `${plural(i, "FAQPage object", "FAQPage objects")} ${on(p)}: Google Search stopped showing FAQ rich results on 7 May 2026 (Google Search Central changelog). The markup is still valid and may stay; it no longer produces a rich result in Google.`,
   },
   {
     id: "schema-too-deep", status: "needs_check", severity: "low",

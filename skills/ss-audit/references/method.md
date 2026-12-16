@@ -12,6 +12,27 @@ When unsure between proven and needs_check, choose needs_check.
 
 **Sample rule.** A fact you confirmed only on the few pages you inspected by hand (not from a crawl count) is `proven` only for those pages. Word the finding and `scope` about those pages ("on the 2 pages inspected"), never about the site. If the claim is about the whole site or section and you only checked a sample, use `needs_check` and say what check would settle it. Crawl counts cover every examined page; a hand inspection does not.
 
+## Deterministic checks (`data.checks`)
+
+`site_crawl` also returns `data.checks`: a list computed by code (transport and security, on-page, sitemap, hreflang, structured data, AI-crawler access). Each check has a stable `id`, a `status` (`proven`, `needs_check`, `not_examined`), a suggested `severity`, a plain `summary`, up to ten example `urls`, a `count` and sometimes `detail`. `data.checksNotRun` lists groups that failed to run; say so under limits.
+
+How to use them:
+
+- **Keep the status the code gave.** Do not upgrade `needs_check` to `proven`, and do not call a `not_examined` check a defect. You may only lower certainty.
+- **Never change a number.** `count` and the URLs come from code. Quote them; do not recompute, round or estimate.
+- **Severity is a suggestion.** You may lower or raise it by business impact (a missing redirect on a shop's checkout matters more than on a brochure site). Say why when you change it.
+- **`info` checks are facts, not findings.** Mention them in one line at most, or leave them out. Examples: `llms-txt-missing`, `content-signal-missing`, `well-known-files`, `twitter-card-missing`. `llms.txt` is optional and is not a ranking factor.
+- **Group related checks** into one finding when they share one fix (for example `hsts-missing`, `hsts-weak`, `hsts-duplicate` become one "HTTPS and HSTS setup" finding). Use the strongest status among them only if every grouped check has that status; otherwise write separate findings.
+- **Cite the check id in evidence**: `{ "tool": "site_crawl", "fact": "check http-no-https-redirect: the plain-HTTP address answers with content instead of redirecting to HTTPS" }`.
+- **Security headers and cookie flags are hardening, not ranking factors.** Rank them below anything that keeps pages out of Google. Never imply they affect rankings.
+- **AI-crawler blocks are a choice.** `ai-crawler-policy` reports which crawlers robots.txt blocks. Blocking training crawlers is the owner's decision. Blocking search crawlers (for example OAI-SearchBot, PerplexityBot) means the site will not appear in those assistants' answers: say that, and ask whether it is intended. Never call it a defect.
+- **Thin or empty-looking pages**: a check like `server-rendered-shell` means "could not judge without rendering", never "thin content".
+- **Hreflang in the sitemap only is valid.** If no hreflang check fired, do not say it is missing.
+- **FAQPage markup** (`schema-faqpage-info`): Google Search no longer shows FAQ rich results (since 7 May 2026). The markup is valid and can stay; do not tell the owner it is an error.
+- A group listed in `checksNotRun`, or a `not_examined` check, goes under limits with its reason.
+
+If a check and your own reading of a page disagree, inspect the page with `page_inspect`, and report both honestly rather than hiding the check.
+
 ## From crawl counts to findings
 
 | Crawl fact | Usually | Notes |
@@ -50,13 +71,13 @@ Each evidence line names the tool and one fact from its result, in your own shor
 
 ## Facts the crawl does not count
 
-The crawl counts missing and duplicate titles, but not duplicate meta descriptions or the number of images without alt text. If you notice such a thing on inspected pages, report it with the sample rule above. Do not describe it as a site-wide count.
+Things neither `counts` nor `checks` cover (for example a broken link's source page, or how a page looks) stay hand findings. If you notice one on inspected pages, report it with the sample rule above. Do not describe it as a site-wide count.
 
 ## Things that are not findings
 
 - Anything about rankings, traffic, keyword volume, backlinks, domain strength or page speed. These tools do not exist in this build; do not guess, and say they were not measured.
 - Anything that needs JavaScript rendering to judge.
-- Style preferences ("titles should be 60 characters") without a proven failure.
+- Style preferences without a proven failure. Length checks such as `title-too-long` arrive as `needs_check` because the visible width depends on the device and the letters; keep them low and say so.
 
 ## Order and size
 
