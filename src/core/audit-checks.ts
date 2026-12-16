@@ -9,6 +9,7 @@ import { agenticChecks } from "./agentic.ts";
 import { hreflangChecks, parseSitemapAlternates, type HreflangPage, type SitemapAlternates } from "./hreflang.ts";
 import { onPageChecks } from "./onpage.ts";
 import { flattenGraph, schemaChecks, type SchemaPage } from "./schema-check.ts";
+import { brokenLinkCheck } from "./site-wide.ts";
 import { sitemapChecks } from "./sitemap-checks.ts";
 import { checkTransport, type TlsProbe, type TransportFetch } from "./transport.ts";
 
@@ -91,6 +92,7 @@ export async function runAuditChecks(crawl: CrawlResult, deps: AuditChecksDeps):
     ),
     guarded("hreflang", notRun, () => hreflangChecks(inputs.hreflang, sitemapAlternates(crawl))),
     guarded("schema", notRun, () => schemaChecks(inputs.schema)),
+    guarded("links", notRun, () => brokenLinkCheck(crawl.pages)),
   ]);
   return { checks: orderChecks([...transport, ...agentic, ...local.flat()]), groupsNotRun: notRun };
 }

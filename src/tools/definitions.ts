@@ -13,6 +13,8 @@ import { crawlDelayMs, parseRobots } from "../core/robots.ts";
 import { detectInjection, FIELD_CAPS, wrapUntrusted } from "../core/untrusted.ts";
 import { PRODUCT_TOKEN, VERSION } from "../core/version.ts";
 import { runAuditChecks } from "../core/audit-checks.ts";
+import { brokenLinks, siteWideTotals } from "../core/site-wide.ts";
+import { THIN_WORDS } from "../core/onpage.ts";
 import { defaultTlsProbe } from "../core/tls-probe.ts";
 import { recallFlagged, rememberFlagged } from "./flagged.ts";
 import { entriesForSite, inScope, result, scopeKeyOf, siteKeyOf, type ToolDefinition, type ToolDeps } from "./types.ts";
@@ -782,6 +784,8 @@ const siteCrawl: ToolDefinition<typeof crawlInput> = {
         counts: summary.counts,
         samples: summary.samples,
         checks: deep.checks,
+        brokenLinks: brokenLinks(r.pages).filter((b) => b.sourceCount > 0).slice(0, 10),
+        siteTotals: siteWideTotals(r.pages, THIN_WORDS),
         checksNotRun: deep.groupsNotRun,
         saved,
       },
