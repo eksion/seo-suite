@@ -217,7 +217,11 @@ const DATE_KEYS: ReadonlySet<string> = new Set([
   "datePublished", "dateModified", "dateCreated", "datePosted", "startDate", "endDate", "validFrom", "validThrough",
   "uploadDate", "birthDate", "priceValidUntil",
 ]);
-const PLACEHOLDER = /lorem|\btodo\b|\btbd\b|example\.(?:com|org|net)\b|yourdomain|your[ _-](?:company|name|business|site)|(?<![\d.])0{4,}(?!\d)|\bx{4,}\b/i;
+// Template text a site forgot to replace. Prose that merely contains "your company" is NOT a placeholder (it is common in FAQ answers),
+// so the "your ..." forms only count when they make up the whole value.
+const PLACEHOLDER_ANYWHERE = /lorem ipsum|\btodo\b|\btbd\b|example\.(?:com|org|net)\b|yourdomain|(?<![\d.])0{4,}(?!\d)|\bx{4,}\b/i;
+const PLACEHOLDER_WHOLE = /^\s*(?:your[ _-](?:company|name|business|site)(?: name)?|company name|business name|site name)\s*$/i;
+const PLACEHOLDER = { test: (v: string): boolean => PLACEHOLDER_ANYWHERE.test(v) || PLACEHOLDER_WHOLE.test(v) };
 const ISO_DATE = /^(\d{4})(?:-(\d{2})(?:-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?)?)?$/;
 
 /** True for ISO 8601 calendar dates and date-times (year, year-month, date, or date + time with optional offset). */

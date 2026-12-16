@@ -397,3 +397,17 @@ describe("buildOrganizationJsonLd()", () => {
     expect(run([jsonld])).toEqual([]);
   });
 });
+
+describe("placeholder detection does not flag ordinary prose (found on w2nstudio.com FAQ answers)", () => {
+  const page = (text: string) => [{ url: "https://x.test/", invalidBlocks: 0, blocks: flattenGraph([{ "@context": "https://schema.org", "@type": "Organization", name: text, url: "https://x.test/" }]) }];
+  const ids = (text: string) => schemaChecks(page(text)).map((c) => c.id);
+  test("a sentence that contains 'your company' is not a placeholder", () => {
+    expect(ids("the data stays inside your company's own environment")).not.toContain("schema-placeholder-values");
+  });
+  test("a value that is only 'Your Company' is a placeholder", () => {
+    expect(ids("Your Company")).toContain("schema-placeholder-values");
+  });
+  test("lorem ipsum, TODO and example.com still count", () => {
+    for (const v of ["Lorem ipsum dolor", "TODO fix this", "info@example.com"]) expect(ids(v)).toContain("schema-placeholder-values");
+  });
+});

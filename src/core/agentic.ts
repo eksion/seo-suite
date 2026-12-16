@@ -22,7 +22,8 @@ export const AGENTIC_CHECK_IDS = [
 
 /** Outbound requests per `agenticChecks` call: robots, llms, llms-full, probe, home, markdown, 4 well-known = 10. */
 export const MAX_AGENTIC_REQUESTS = 12;
-const MAX_BODY_BYTES = 500_000;
+// Same as the fetcher default: real home pages are often over 1 MB once decompressed (w2nstudio.com is 1.5 MB).
+const MAX_BODY_BYTES = 2_000_000;
 const MIN_LLMS_CHARS = 50;
 const SHELL_WORD_LIMIT = 50;
 
