@@ -111,7 +111,7 @@ describe("searchAnalytics()", () => {
 
   test("the generative AI scope is sent and position is null when Google does not report it", async () => {
     const { api, calls } = google({ rows: fx("gsc-genai.json") });
-    const r = await searchAnalytics({ api, secrets: await connected(), now: NOW }, { siteUrl: "sc-domain:shop.example", startDate: "2026-11-01", endDate: "2026-11-30", dimensions: ["query"], scope: "generativeAi" });
+    const r = await searchAnalytics({ api, secrets: await connected(), now: NOW }, { siteUrl: "sc-domain:shop.example", startDate: "2026-11-01", endDate: "2026-11-30", dimensions: ["page"], scope: "generativeAi" });
     if (!r.ok) throw new Error(r.hint);
     expect((calls.find((c) => c.url.includes("searchAnalytics"))?.json as { scope?: string }).scope).toBe("generativeAi");
     expect(r.data.rows[0]?.metrics.position).toBeNull();
@@ -172,5 +172,46 @@ describe("gscStatus()", () => {
     expect((await gscStatus(s)).status).toBe("reconnect_required");
     await storeRefreshToken(s, "1//TESTONLYrefresh-0123456789");
     expect((await gscStatus(s)).status).toBe("ready");
+  });
+});
+
+// ---------------------------------------------------------------------------------------------- recorded from a real account
+const rec = (n: string): unknown => JSON.parse(fs.readFileSync(path.join(import.meta.dir, "fixtures/providers", n), "utf8"));
+
+describe("contract with real recorded Search Console responses", () => {
+  test("the recorded property list parses; a Domain property covers its pages", () => {
+    const p = parseSites(rec("gsc-sites.json"));
+    expect(p).toHaveLength(6);
+    expect(p.every((x) => x.permission === "owner")).toBe(true);
+    expect(propertyFor("https://w2nstudio.com/en", p)?.siteUrl).toBe("sc-domain:w2nstudio.com");
+  });
+
+  test("days with no impressions come back with position 0: it is reported as no data, not as first place", async () => {
+    const { api } = google({ rows: rec("gsc-by-date.json") });
+    const s = await connected();
+    const r = await searchAnalytics({ api, secrets: s, now: NOW }, { siteUrl: "sc-domain:shop.example", startDate: "2026-12-04", endDate: "2026-12-13", dimensions: ["date"] });
+    if (!r.ok) throw new Error(r.hint);
+    const empty = r.data.rows.find((x) => x.metrics.impressions.value === 0);
+    expect(empty?.metrics.position).toBeNull();
+    const busy = r.data.rows.find((x) => (x.metrics.impressions.value ?? 0) > 0);
+    expect(busy?.metrics.position?.value).toBeGreaterThan(0);
+  });
+
+  test("the real total has no keys and is read as the total", async () => {
+    const { api } = google({ total: rec("gsc-total.json") });
+    const r = await searchAnalytics({ api, secrets: await connected(), now: NOW }, { siteUrl: "sc-domain:shop.example", startDate: "2026-11-01", endDate: "2026-11-30" });
+    expect(r.ok && r.data.total?.clicks.value).toBe(4);
+    expect(r.ok && r.data.total?.impressions.value).toBe(207);
+  });
+
+  test("Google refuses the generative AI scope grouped by query: we refuse it first, with no call", async () => {
+    const { api, calls } = google();
+    for (const dimensions of [["query"], ["searchAppearance"], ["page", "query"]] as const) {
+      const r = await searchAnalytics({ api, secrets: await connected(), now: NOW }, { siteUrl: "sc-domain:shop.example", startDate: "2026-11-01", endDate: "2026-11-30", scope: "generativeAi", dimensions: [...dimensions] });
+      expect(!r.ok && r.failure).toBe("invalid_input");
+    }
+    expect(calls).toHaveLength(0);
+    expect(JSON.stringify(rec("gsc-genai-query-refused.json"))).toContain("cannot be grouped by QUERY");
+    expect(validateQuery({ siteUrl: "x", startDate: "2026-11-01", endDate: "2026-11-30", scope: "generativeAi", dimensions: ["page"] })).toBeNull();
   });
 });

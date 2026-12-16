@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createSecrets, type Secrets } from "../src/core/secrets.ts";
+import { createGuard } from "../src/providers/budget.ts";
 import type { ApiClient, ApiRequest } from "../src/providers/http.ts";
 import { findTool, runTool } from "../src/tools/run.ts";
 import type { ToolDeps } from "../src/tools/types.ts";
@@ -21,7 +22,12 @@ const api = (status: number, json: unknown): { api: ApiClient; calls: ApiRequest
   const calls: ApiRequest[] = [];
   return { calls, api: async (r) => (calls.push(r), { status, json, failure: null }) };
 };
-const deps = (secrets: Secrets, a: ApiClient): ToolDeps => ({ fetch: async () => Promise.reject(new Error("no site fetch expected")), secrets, api: a, openBrowser: null });
+// Every test gets its own usage file: the default guard would write into the real ~/.config/seo-suite/usage.json.
+const deps = (secrets: Secrets, a: ApiClient): ToolDeps => {
+  const g = fs.mkdtempSync(path.join(os.tmpdir(), "ss-pt-guard-"));
+  dirs.push(g);
+  return { fetch: async () => Promise.reject(new Error("no site fetch expected")), secrets, api: a, openBrowser: null, guard: createGuard({ configDir: g, env: {} }) };
+};
 const call = (name: string, input: unknown, d: ToolDeps) => runTool(findTool(name) as NonNullable<ReturnType<typeof findTool>>, input, d);
 
 describe("providers_list", () => {
@@ -143,7 +149,6 @@ describe("no tool can leak a stored key", () => {
   });
 });
 
-import { createGuard } from "../src/providers/budget.ts";
 
 describe("budget guard inside the tools", () => {
   const withGuard = (api: ApiClient, secrets: Secrets) => {

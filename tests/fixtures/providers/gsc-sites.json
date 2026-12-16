@@ -1,0 +1,28 @@
+{
+ "siteEntry": [
+  {
+   "siteUrl": "sc-domain:site-a.example",
+   "permissionLevel": "siteOwner"
+  },
+  {
+   "siteUrl": "https://site-b.example/",
+   "permissionLevel": "siteOwner"
+  },
+  {
+   "siteUrl": "sc-domain:w2nstudio.com",
+   "permissionLevel": "siteOwner"
+  },
+  {
+   "siteUrl": "sc-domain:site-c.example",
+   "permissionLevel": "siteOwner"
+  },
+  {
+   "siteUrl": "https://site-d.example/",
+   "permissionLevel": "siteOwner"
+  },
+  {
+   "siteUrl": "sc-domain:site-e.example",
+   "permissionLevel": "siteOwner"
+  }
+ ]
+}

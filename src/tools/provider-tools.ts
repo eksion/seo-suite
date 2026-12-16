@@ -416,7 +416,7 @@ const perfInput = z.object({
   endDate: z.string().describe("YYYY-MM-DD. Final data lags about two days behind today"),
   dimensions: z.array(z.enum(DIMENSIONS)).max(3).optional().describe("Group by these (top rows only). Omit for the site total"),
   type: z.enum(["web", "image", "video", "news", "discover", "googleNews"]).optional(),
-  scope: z.enum(["overall", "generativeAi"]).optional().describe("generativeAi = only appearances in Google's AI Overviews / AI Mode (data from 2026-05-18)"),
+  scope: z.enum(["overall", "generativeAi"]).optional().describe("generativeAi = only appearances in Google's AI Overviews / AI Mode (data from 2026-05-18). Cannot be grouped by query or searchAppearance; no position is reported"),
   rowLimit: z.number().int().min(1).max(25_000).optional().describe("Top rows to return (default 100)"),
   pageContains: z.string().max(500).optional(),
   queryContains: z.string().max(200).optional(),

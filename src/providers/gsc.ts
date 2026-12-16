@@ -115,6 +115,7 @@ export function validateQuery(q: AnalyticsQuery): string | null {
   if (new Set(dims).size !== dims.length) return "A dimension can be used only once.";
   if (q.rowLimit !== undefined && (!Number.isInteger(q.rowLimit) || q.rowLimit < 1 || q.rowLimit > MAX_ROWS)) return `rowLimit must be 1 to ${MAX_ROWS}.`;
   if (q.scope === "generativeAi" && q.type !== undefined && !["web", "discover"].includes(q.type)) return "The generative AI scope works only with web or discover results.";
+  if (q.scope === "generativeAi" && dims.some((d) => d === "query" || d === "searchAppearance")) return "The generative AI scope cannot be grouped by query or searchAppearance (Google refuses it). Group by page, date, country or device instead.";
   if (q.country !== undefined && !/^[a-z]{3}$/i.test(q.country)) return "Country must be a 3-letter ISO code, for example idn.";
   return null;
 }
@@ -145,7 +146,8 @@ function metricsOf(row: Json, q: AnalyticsQuery, now: () => Date, label: string)
   const period = { from: q.startDate, to: q.endDate };
   const note = `${label}; Search Console, ${q.type ?? "web"} results${q.scope === "generativeAi" ? " in Google's generative AI features" : ""}${q.fresh === true ? "; includes fresh data that may still change" : ""}`;
   const ev = (v: number, unit: string): Evidence<number> => evidence(v, { tier: "measured", source: "gsc", market: q.country?.toUpperCase() ?? null, period, unit, note }, now);
-  const pos = num(row["position"]);
+  // Google sends position 0 for rows with no impressions; that means "no data", not "first place". Also absent in the generative AI scope.
+  const pos = impressions === 0 ? null : num(row["position"]);
   return { clicks: ev(clicks, "clicks"), impressions: ev(impressions, "impressions"), ctr: ev(ctr, "share"), position: pos === null ? null : ev(Math.round(pos * 10) / 10, "position") };
 }
 

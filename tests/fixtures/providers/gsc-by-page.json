@@ -1,0 +1,95 @@
+{
+ "rows": [
+  {
+   "keys": [
+    "https://w2nstudio.com/"
+   ],
+   "clicks": 1,
+   "impressions": 16,
+   "ctr": 0.0625,
+   "position": 8.3125
+  },
+  {
+   "keys": [
+    "https://w2nstudio.com/en/blog/aplikasi-sales-kanvas-fitur-wajib"
+   ],
+   "clicks": 1,
+   "impressions": 16,
+   "ctr": 0.0625,
+   "position": 14.5625
+  },
+  {
+   "keys": [
+    "https://w2nstudio.com/layanan"
+   ],
+   "clicks": 1,
+   "impressions": 12,
+   "ctr": 0.08333333333333333,
+   "position": 6.583333333333333
+  },
+  {
+   "keys": [
+    "https://w2nstudio.com/solusi/manufaktur"
+   ],
+   "clicks": 1,
+   "impressions": 9,
+   "ctr": 0.1111111111111111,
+   "position": 46.55555555555556
+  },
+  {
+   "keys": [
+    "https://w2nstudio.com/blog"
+   ],
+   "clicks": 0,
+   "impressions": 4,
+   "ctr": 0,
+   "position": 3.5
+  },
+  {
+   "keys": [
+    "https://w2nstudio.com/blog/absensi-gps-vs-fingerprint"
+   ],
+   "clicks": 0,
+   "impressions": 1,
+   "ctr": 0,
+   "position": 4
+  },
+  {
+   "keys": [
+    "https://w2nstudio.com/blog/aplikasi-sales-kanvas-fitur-wajib"
+   ],
+   "clicks": 0,
+   "impressions": 2,
+   "ctr": 0,
+   "position": 22.5
+  },
+  {
+   "keys": [
+    "https://w2nstudio.com/blog/bpjs-di-slip-gaji"
+   ],
+   "clicks": 0,
+   "impressions": 4,
+   "ctr": 0,
+   "position": 10
+  },
+  {
+   "keys": [
+    "https://w2nstudio.com/blog/erp-untuk-manufaktur"
+   ],
+   "clicks": 0,
+   "impressions": 3,
+   "ctr": 0,
+   "position": 11.333333333333334
+  },
+  {
+   "keys": [
+    "https://w2nstudio.com/blog/kapan-butuh-erp-custom"
+   ],
+   "clicks": 0,
+   "impressions": 5,
+   "ctr": 0,
+   "position": 19.6
+  }
+ ],
+ "responseAggregationType": "byPage"
+}
