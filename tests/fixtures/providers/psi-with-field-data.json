@@ -1,0 +1,316 @@
+{
+ "kind": "pagespeedonline#result",
+ "id": "https://web.dev/",
+ "captchaResult": "CAPTCHA_NOT_NEEDED",
+ "analysisUTCTimestamp": "2026-12-16T01:26:48.567Z",
+ "loadingExperience": {
+  "id": "https://web.dev/",
+  "metrics": {
+   "CUMULATIVE_LAYOUT_SHIFT_SCORE": {
+    "percentile": 1,
+    "distributions": [
+     {
+      "min": 0,
+      "max": 10,
+      "proportion": 0.8672
+     },
+     {
+      "min": 10,
+      "max": 25,
+      "proportion": 0.0605
+     },
+     {
+      "min": 25,
+      "proportion": 0.0723
+     }
+    ],
+    "category": "FAST"
+   },
+   "EXPERIMENTAL_TIME_TO_FIRST_BYTE": {
+    "percentile": 1690,
+    "distributions": [
+     {
+      "min": 0,
+      "max": 800,
+      "proportion": 0.2453
+     },
+     {
+      "min": 800,
+      "max": 1800,
+      "proportion": 0.5316
+     },
+     {
+      "min": 1800,
+      "proportion": 0.2232
+     }
+    ],
+    "category": "AVERAGE"
+   },
+   "FIRST_CONTENTFUL_PAINT_MS": {
+    "percentile": 2972,
+    "distributions": [
+     {
+      "min": 0,
+      "max": 1800,
+      "proportion": 0.4663
+     },
+     {
+      "min": 1800,
+      "max": 3000,
+      "proportion": 0.2874
+     },
+     {
+      "min": 3000,
+      "proportion": 0.2462
+     }
+    ],
+    "category": "AVERAGE"
+   },
+   "INTERACTION_TO_NEXT_PAINT": {
+    "percentile": 214,
+    "distributions": [
+     {
+      "min": 0,
+      "max": 200,
+      "proportion": 0.7221
+     },
+     {
+      "min": 200,
+      "max": 500,
+      "proportion": 0.2063
+     },
+     {
+      "min": 500,
+      "proportion": 0.0716
+     }
+    ],
+    "category": "AVERAGE"
+   },
+   "LARGEST_CONTENTFUL_PAINT_MS": {
+    "percentile": 2975,
+    "distributions": [
+     {
+      "min": 0,
+      "max": 2500,
+      "proportion": 0.6617
+     },
+     {
+      "min": 2500,
+      "max": 4000,
+      "proportion": 0.1927
+     },
+     {
+      "min": 4000,
+      "proportion": 0.1456
+     }
+    ],
+    "category": "AVERAGE"
+   }
+  },
+  "overall_category": "AVERAGE",
+  "initial_url": "https://web.dev/"
+ },
+ "originLoadingExperience": {
+  "id": "https://web.dev",
+  "metrics": {
+   "CUMULATIVE_LAYOUT_SHIFT_SCORE": {
+    "percentile": 3,
+    "distributions": [
+     {
+      "min": 0,
+      "max": 10,
+      "proportion": 0.8283
+     },
+     {
+      "min": 10,
+      "max": 25,
+      "proportion": 0.1057
+     },
+     {
+      "min": 25,
+      "proportion": 0.066
+     }
+    ],
+    "category": "FAST"
+   },
+   "EXPERIMENTAL_TIME_TO_FIRST_BYTE": {
+    "percentile": 1928,
+    "distributions": [
+     {
+      "min": 0,
+      "max": 800,
+      "proportion": 0.2655
+     },
+     {
+      "min": 800,
+      "max": 1800,
+      "proportion": 0.4564
+     },
+     {
+      "min": 1800,
+      "proportion": 0.2781
+     }
+    ],
+    "category": "SLOW"
+   },
+   "FIRST_CONTENTFUL_PAINT_MS": {
+    "percentile": 2956,
+    "distributions": [
+     {
+      "min": 0,
+      "max": 1800,
+      "proportion": 0.4959
+     },
+     {
+      "min": 1800,
+      "max": 3000,
+      "proportion": 0.2599
+     },
+     {
+      "min": 3000,
+      "proportion": 0.2442
+     }
+    ],
+    "category": "AVERAGE"
+   },
+   "INTERACTION_TO_NEXT_PAINT": {
+    "percentile": 200,
+    "distributions": [
+     {
+      "min": 0,
+      "max": 200,
+      "proportion": 0.7499
+     },
+     {
+      "min": 200,
+      "max": 500,
+      "proportion": 0.1888
+     },
+     {
+      "min": 500,
+      "proportion": 0.0613
+     }
+    ],
+    "category": "FAST"
+   },
+   "LARGEST_CONTENTFUL_PAINT_MS": {
+    "percentile": 3055,
+    "distributions": [
+     {
+      "min": 0,
+      "max": 2500,
+      "proportion": 0.6558
+     },
+     {
+      "min": 2500,
+      "max": 4000,
+      "proportion": 0.2012
+     },
+     {
+      "min": 4000,
+      "proportion": 0.1429
+     }
+    ],
+    "category": "AVERAGE"
+   }
+  },
+  "overall_category": "SLOW",
+  "initial_url": "https://web.dev/"
+ },
+ "lighthouseResult": {
+  "requestedUrl": "https://web.dev/",
+  "finalUrl": "https://web.dev/",
+  "lighthouseVersion": "13.8.0",
+  "fetchTime": "2026-12-16T01:26:48.567Z",
+  "runWarnings": [],
+  "configSettings": {
+   "formFactor": "mobile"
+  },
+  "categories": {
+   "performance": {
+    "id": "performance",
+    "title": "Performance",
+    "score": 0.86
+   }
+  },
+  "audits": {
+   "first-contentful-paint": {
+    "id": "first-contentful-paint",
+    "title": "First Contentful Paint",
+    "score": 0.65,
+    "scoreDisplayMode": "numeric",
+    "displayValue": "2.6\u00a0s",
+    "numericValue": 2552.007519577085,
+    "numericUnit": "millisecond"
+   },
+   "largest-contentful-paint": {
+    "id": "largest-contentful-paint",
+    "title": "Largest Contentful Paint",
+    "score": 0.88,
+    "scoreDisplayMode": "numeric",
+    "displayValue": "2.6\u00a0s",
+    "numericValue": 2552.007519577085,
+    "numericUnit": "millisecond"
+   },
+   "cumulative-layout-shift": {
+    "id": "cumulative-layout-shift",
+    "title": "Cumulative Layout Shift",
+    "score": 0.91,
+    "scoreDisplayMode": "numeric",
+    "displayValue": "0.094",
+    "numericValue": 0.09395440126635625,
+    "numericUnit": "unitless"
+   },
+   "total-blocking-time": {
+    "id": "total-blocking-time",
+    "title": "Total Blocking Time",
+    "score": 0.88,
+    "scoreDisplayMode": "numeric",
+    "displayValue": "220\u00a0ms",
+    "numericValue": 216,
+    "numericUnit": "millisecond"
+   },
+   "speed-index": {
+    "id": "speed-index",
+    "title": "Speed Index",
+    "score": 0.88,
+    "scoreDisplayMode": "numeric",
+    "displayValue": "3.5\u00a0s",
+    "numericValue": 3486.1052823915766,
+    "numericUnit": "millisecond"
+   },
+   "interactive": {
+    "id": "interactive",
+    "title": "Time to Interactive",
+    "score": 0.03,
+    "scoreDisplayMode": "numeric",
+    "displayValue": "18.8\u00a0s",
+    "numericValue": 18802.61041640264,
+    "numericUnit": "millisecond"
+   },
+   "server-response-time": {
+    "id": "server-response-time",
+    "title": "Initial server response time was short",
+    "score": 1,
+    "scoreDisplayMode": "metricSavings",
+    "displayValue": "Root document took 10\u00a0ms",
+    "numericValue": 5,
+    "numericUnit": "millisecond"
+   },
+   "unused-css-rules": {
+    "id": "unused-css-rules",
+    "title": "Reduce unused CSS",
+    "score": 0,
+    "scoreDisplayMode": "metricSavings",
+    "displayValue": "Est savings of 141\u00a0KiB",
+    "numericValue": 900,
+    "numericUnit": "millisecond",
+    "details": {
+     "type": "opportunity",
+     "overallSavingsMs": 900,
+     "overallSavingsBytes": 144562
+    }
+   }
+  }
+ }
+}

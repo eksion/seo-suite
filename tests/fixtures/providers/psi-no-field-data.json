@@ -1,0 +1,120 @@
+{
+ "kind": "pagespeedonline#result",
+ "id": "https://site.example/",
+ "captchaResult": "CAPTCHA_NOT_NEEDED",
+ "analysisUTCTimestamp": "2026-12-16T01:14:07.155Z",
+ "loadingExperience": {
+  "initial_url": "https://site.example/"
+ },
+ "originLoadingExperience": null,
+ "lighthouseResult": {
+  "requestedUrl": "https://site.example/",
+  "finalUrl": "https://site.example/",
+  "lighthouseVersion": "13.8.0",
+  "fetchTime": "2026-12-16T01:14:07.155Z",
+  "runWarnings": [],
+  "configSettings": {
+   "formFactor": "mobile"
+  },
+  "categories": {
+   "performance": {
+    "id": "performance",
+    "title": "Performance",
+    "score": 1
+   },
+   "accessibility": {
+    "id": "accessibility",
+    "title": "Accessibility",
+    "score": 0.97
+   },
+   "best-practices": {
+    "id": "best-practices",
+    "title": "Best Practices",
+    "score": 1
+   },
+   "seo": {
+    "id": "seo",
+    "title": "SEO",
+    "score": 1
+   }
+  },
+  "audits": {
+   "first-contentful-paint": {
+    "id": "first-contentful-paint",
+    "title": "First Contentful Paint",
+    "score": 0.98,
+    "scoreDisplayMode": "numeric",
+    "displayValue": "1.3\u00a0s",
+    "numericValue": 1279,
+    "numericUnit": "millisecond"
+   },
+   "largest-contentful-paint": {
+    "id": "largest-contentful-paint",
+    "title": "Largest Contentful Paint",
+    "score": 1,
+    "scoreDisplayMode": "numeric",
+    "displayValue": "1.3\u00a0s",
+    "numericValue": 1279,
+    "numericUnit": "millisecond"
+   },
+   "cumulative-layout-shift": {
+    "id": "cumulative-layout-shift",
+    "title": "Cumulative Layout Shift",
+    "score": 1,
+    "scoreDisplayMode": "numeric",
+    "displayValue": "0",
+    "numericValue": 0,
+    "numericUnit": "unitless"
+   },
+   "total-blocking-time": {
+    "id": "total-blocking-time",
+    "title": "Total Blocking Time",
+    "score": 1,
+    "scoreDisplayMode": "numeric",
+    "displayValue": "20\u00a0ms",
+    "numericValue": 22.5,
+    "numericUnit": "millisecond"
+   },
+   "speed-index": {
+    "id": "speed-index",
+    "title": "Speed Index",
+    "score": 1,
+    "scoreDisplayMode": "numeric",
+    "displayValue": "1.4\u00a0s",
+    "numericValue": 1403.197961128455,
+    "numericUnit": "millisecond"
+   },
+   "interactive": {
+    "id": "interactive",
+    "title": "Time to Interactive",
+    "score": 0.9,
+    "scoreDisplayMode": "numeric",
+    "displayValue": "3.8\u00a0s",
+    "numericValue": 3775.5,
+    "numericUnit": "millisecond"
+   },
+   "server-response-time": {
+    "id": "server-response-time",
+    "title": "Initial server response time was short",
+    "score": 1,
+    "scoreDisplayMode": "metricSavings",
+    "displayValue": "Root document took 100\u00a0ms",
+    "numericValue": 96,
+    "numericUnit": "millisecond"
+   },
+   "redirects": {
+    "id": "redirects",
+    "title": "Avoid multiple page redirects",
+    "score": 0,
+    "scoreDisplayMode": "metricSavings",
+    "displayValue": "Est savings of 900\u00a0ms",
+    "numericValue": 901,
+    "numericUnit": "millisecond",
+    "details": {
+     "type": "opportunity",
+     "overallSavingsMs": 901
+    }
+   }
+  }
+ }
+}
