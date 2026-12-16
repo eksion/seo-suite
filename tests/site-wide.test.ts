@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { CrawledPage } from "../src/core/crawl.ts";
-import { brokenLinkCheck, brokenLinks, siteWideTotals } from "../src/core/site-wide.ts";
+import { brokenLinkCheck, brokenLinks, responsiveHeadingCheck, siteWideTotals } from "../src/core/site-wide.ts";
 
 const O = "https://x.test";
 const page = (path: string, over: Partial<CrawledPage> = {}, outlinks: string[] = []): CrawledPage =>
@@ -56,5 +56,23 @@ describe("siteWideTotals()", () => {
     expect(t.images).toEqual({ total: 14, missingAlt: 3, decorative: 2, missingDimensions: 4 });
     expect(t.links).toEqual({ withoutText: 2, toHttp: 0 });
     expect(t.words.belowThin).toBe(1);
+  });
+});
+
+describe("responsiveHeadingCheck()", () => {
+  const withVariants = (path: string, n: number) => page(path, { facts: { headingsWithResponsiveVariants: n } as never });
+  test("reports an info fact with exact counts and the pages", () => {
+    const [c] = responsiveHeadingCheck([withVariants("/", 2), withVariants("/b", 1), withVariants("/c", 0)]);
+    expect(c?.id).toBe("responsive-heading-variants");
+    expect(c?.severity).toBe("info");
+    expect(c?.count).toBe(2);
+    expect(c?.detail).toEqual({ headings: 3 });
+    expect(c?.urls).toEqual([`${O}/`, `${O}/b`]);
+  });
+  test("nothing to report when no page has one", () => {
+    expect(responsiveHeadingCheck([withVariants("/", 0)])).toEqual([]);
+  });
+  test("pages that were not examined are ignored", () => {
+    expect(responsiveHeadingCheck([page("/", { status: "blocked_by_waf", httpStatus: 403, facts: { headingsWithResponsiveVariants: 5 } as never })])).toEqual([]);
   });
 });

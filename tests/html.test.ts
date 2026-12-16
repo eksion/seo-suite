@@ -157,3 +157,51 @@ describe("decodeEntities()", () => {
     expect(decodeEntities("&bogus; &#0; &#xD800; &#99999999;")).toBe("&bogus; &#0; &#xD800; &#99999999;");
   });
 });
+
+describe("headings with responsive variants (found on w2nstudio.com)", () => {
+  const page = (body: string) => extractPage(`<!doctype html><html lang="en"><head><title>A title that is long enough</title></head><body>${body}</body></html>`, "https://x.test/");
+
+  test("a heading with a desktop line and a mobile line is read once, from the first variant", async () => {
+    const f = await page('<h2>Custom ERP and apps.<!-- --> <span class="block"><span class="hidden xl:inline">One team, from warehouse to digital ads.</span><span class="xl:hidden">One team, from warehouse to ads.</span></span></h2>');
+    expect(f.h2).toEqual(["Custom ERP and apps. One team, from warehouse to digital ads."]);
+    expect(f.headingsWithResponsiveVariants).toBe(1);
+  });
+  test("Bootstrap style variants are recognised too", async () => {
+    const f = await page('<h1><span class="d-none d-md-inline">Long title for large screens</span><span class="d-md-none">Short title</span></h1>');
+    expect(f.h1).toEqual(["Long title for large screens"]);
+    expect(f.headingsWithResponsiveVariants).toBe(1);
+  });
+  test("a heading with one hidden-by-breakpoint part and no second variant is not counted as having variants", async () => {
+    const f = await page('<h2>Plain <span class="hidden md:inline">extra</span> heading</h2>');
+    expect(f.h2).toEqual(["Plain extra heading"]);
+    expect(f.headingsWithResponsiveVariants).toBe(0);
+  });
+  test("ordinary headings and ordinary spans are untouched", async () => {
+    const f = await page('<h1>Welcome to <span class="brand">Clinic</span></h1><h2>Services</h2>');
+    expect(f.h1).toEqual(["Welcome to Clinic"]);
+    expect(f.h2).toEqual(["Services"]);
+    expect(f.headingsWithResponsiveVariants).toBe(0);
+  });
+  test("text inside a nested element of the first variant is kept", async () => {
+    const f = await page('<h2><span class="hidden lg:block">Large <b>bold</b> line</span><span class="lg:hidden">Small line</span></h2>');
+    expect(f.h2).toEqual(["Large bold line"]);
+  });
+  test("two separate headings with variants are each read once and counted separately", async () => {
+    const f = await page('<h2><i class="hidden md:inline">A desktop</i><i class="md:hidden">A mobile</i></h2><h2><i class="hidden md:inline">B desktop</i><i class="md:hidden">B mobile</i></h2>');
+    expect(f.h2).toEqual(["A desktop", "B desktop"]);
+    expect(f.headingsWithResponsiveVariants).toBe(2);
+  });
+  test("an unclosed or odd heading does not leak state into the next one", async () => {
+    const f = await page('<h2><span class="hidden md:inline">One</span><span class="md:hidden">Two</span><h2>Next heading</h2>');
+    expect(f.h2.at(-1)).toBe("Next heading");
+  });
+  test("block-level variants (div) are read once and still keep words apart from the following text", async () => {
+    const f = await page('<h2><div class="hidden md:block">Desktop line</div><div class="md:hidden">Mobile line</div></h2><p>after</p>');
+    expect(f.h2).toEqual(["Desktop line"]);
+    expect(f.headingsWithResponsiveVariants).toBe(1);
+  });
+  test("a heading with no text and no variants does not throw", async () => {
+    const f = await page("<h1></h1><h2></h2>");
+    expect(f.h1).toEqual([""]);
+  });
+});

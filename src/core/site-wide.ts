@@ -52,6 +52,24 @@ export function brokenLinkCheck(pages: readonly CrawledPage[]): CheckResult[] {
   ];
 }
 
+/** Headings that carry a desktop and a mobile wording in the same HTML. A fact, never a defect: it explains text that looks repeated in raw HTML. */
+export function responsiveHeadingCheck(pages: readonly CrawledPage[]): CheckResult[] {
+  const hit = pages.filter((p) => examined(p) && (p.facts?.headingsWithResponsiveVariants ?? 0) > 0);
+  if (hit.length === 0) return [];
+  const total = hit.reduce((a, p) => a + (p.facts?.headingsWithResponsiveVariants ?? 0), 0);
+  return [
+    check({
+      id: "responsive-heading-variants",
+      status: "proven",
+      severity: "info",
+      summary: `${total} ${total === 1 ? "heading holds" : "headings hold"} a separate wording for different screen sizes on ${hit.length} examined ${hit.length === 1 ? "page" : "pages"}; the text is read once, so it is not repeated content.`,
+      urls: hit.map((p) => p.url),
+      count: hit.length,
+      detail: { headings: total },
+    }),
+  ];
+}
+
 export interface SiteWideTotals {
   readonly pagesExamined: number;
   readonly images: { readonly total: number; readonly missingAlt: number; readonly decorative: number; readonly missingDimensions: number };

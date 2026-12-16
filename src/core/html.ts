@@ -41,6 +41,11 @@ export interface PageFacts {
   readonly canonical: string | null;
   readonly h1: readonly string[];
   readonly h2: readonly string[];
+  /**
+   * Headings that hold two or more screen-size variants of the same text (for example a desktop line and a mobile line, one of them hidden
+   * by CSS classes). Their text is counted once, from the first variant, so the two lines are never read as one repeated sentence.
+   */
+  readonly headingsWithResponsiveVariants: number;
   readonly links: readonly LinkFact[];
   readonly images: { readonly total: number; readonly withoutAltAttribute: number; readonly emptyAlt: number };
   readonly jsonLdTypes: readonly string[];
@@ -51,11 +56,23 @@ export interface PageFacts {
   readonly instructionLikeText: boolean;
 }
 
+/** Class tokens that show or hide an element at certain screen widths: Tailwind (hidden, xl:hidden, md:inline), Bootstrap (d-none, d-md-block). */
+const VISIBILITY_TOKEN = /^(?:hidden|(?:[a-z0-9]+:)+(?:hidden|block|inline|inline-block|flex|inline-flex|grid)|d-none|d-(?:sm|md|lg|xl|xxl)-(?:none|block|inline|inline-block|flex))$/;
+export const isVisibilityVariant = (className: string | null): boolean => (className ?? "").split(/\s+/).some((t) => VISIBILITY_TOKEN.test(t));
+
+interface HeadingState {
+  /** Number of visibility-variant children seen so far in this heading. */
+  variants: number;
+  /** 1-based index of the variant being read, or null when outside any variant. */
+  active: number | null;
+}
+
 const ROBOT_META_NAMES: ReadonlySet<string> = new Set(["robots", "googlebot", "bingbot"]);
 const SKIPPED_TEXT_CONTAINERS = "script, style, noscript, template, svg";
 // Elements that separate words visually. Inline tags (b, i, span, a) must not add a separator.
 const BLOCK_ELEMENTS =
   "address, article, aside, blockquote, br, dd, details, div, dl, dt, fieldset, figcaption, figure, footer, form, h1, h2, h3, h4, h5, h6, header, hr, li, main, nav, ol, p, pre, section, summary, table, tbody, td, tfoot, th, thead, tr, ul";
+const BLOCK_TAGS: ReadonlySet<string> = new Set(BLOCK_ELEMENTS.split(",").map((t) => t.trim()));
 const MAX_LIST = 500;
 
 let segmenter: Intl.Segmenter | undefined;
@@ -79,6 +96,36 @@ function collectJsonLdTypes(node: unknown, out: Set<string>, depth = 0): void {
   for (const v of Object.values(obj)) if (typeof v === "object" && v !== null) collectJsonLdTypes(v, out, depth + 1);
 }
 
+type ElementHandlers = Parameters<HTMLRewriter["on"]>[1];
+
+/** Collect heading text, reading only the first screen-size variant when a heading holds several. */
+// Bun runs only one end-tag callback per element when several handlers match it, and the block-element handler already matches headings,
+// so nothing here depends on onEndTag: states are kept in a list and counted when the document is done.
+function headingHandlers(list: string[], get: () => HeadingState | null, set: (h: HeadingState | null) => void, all: HeadingState[]): ElementHandlers {
+  return {
+    element: () => {
+      list.push("");
+      const state: HeadingState = { variants: 0, active: null };
+      all.push(state);
+      set(state);
+    },
+    text: (t) => {
+      const h = get();
+      if (list.length === 0 || (h !== null && h.active !== null && h.active > 1)) return;
+      list[list.length - 1] += t.text;
+    },
+  };
+}
+
+/** A child of a heading that shows or hides itself by screen width starts a new variant. Nested elements stay inside the current one. */
+/** Starts a variant and returns the function that ends it, or null when this element is not a new variant. */
+function enterVariant(h: HeadingState | null, e: { getAttribute(n: string): string | null }): (() => void) | null {
+  if (h === null || h.active !== null || !isVisibilityVariant(e.getAttribute("class"))) return null;
+  h.variants += 1;
+  h.active = h.variants;
+  return () => void (h.active = null);
+}
+
 export async function extractPage(html: string, pageUrl: string): Promise<PageFacts> {
   const base = new URL(pageUrl);
   const baseHost = base.hostname.replace(/^www\./i, "").toLowerCase();
@@ -90,6 +137,8 @@ export async function extractPage(html: string, pageUrl: string): Promise<PageFa
   let canonicalRaw: string | null = null;
   const h1: string[] = [];
   const h2: string[] = [];
+  let heading: HeadingState | null = null;
+  const headingStates: HeadingState[] = [];
   const rawLinks: { href: string; rel: string; text: string }[] = [];
   const images = { total: 0, withoutAltAttribute: 0, emptyAlt: 0 };
   const ldRaw: string[] = [];
@@ -125,8 +174,8 @@ export async function extractPage(html: string, pageUrl: string): Promise<PageFa
         if (rel.includes("canonical") && canonicalRaw === null) canonicalRaw = e.getAttribute("href");
       },
     })
-    .on("h1", { element: () => void h1.push(""), text: (t) => void (h1.length > 0 && (h1[h1.length - 1] += t.text)) })
-    .on("h2", { element: () => void h2.push(""), text: (t) => void (h2.length > 0 && (h2[h2.length - 1] += t.text)) })
+    .on("h1", headingHandlers(h1, () => heading, (h) => (heading = h), headingStates))
+    .on("h2", headingHandlers(h2, () => heading, (h) => (heading = h), headingStates))
     .on("a[href]", {
       element: (e) => void rawLinks.push({ href: e.getAttribute("href") ?? "", rel: (e.getAttribute("rel") ?? "").toLowerCase(), text: "" }),
       text: (t) => {
@@ -164,6 +213,17 @@ export async function extractPage(html: string, pageUrl: string): Promise<PageFa
       element: (e) => {
         bodyText += " ";
         if (e.canHaveContent) e.onEndTag(() => void (bodyText += " "));
+      },
+    })
+    // Registered AFTER the block handler on purpose: Bun keeps only the last end-tag callback of an element, so a block-level variant
+    // (a <div class="hidden md:block"> inside a heading) must close the variant AND add the separating space the block handler would have added.
+    .on("h1 *, h2 *", {
+      element: (e) => {
+        const closed = enterVariant(heading as HeadingState | null, e);
+        if (closed === null) return;
+        const isBlock = BLOCK_TAGS.has(e.tagName.toLowerCase()); // read now: the element object is not valid inside the end-tag callback
+        if (e.canHaveContent) e.onEndTag(() => void (closed(), isBlock && (bodyText += " ")));
+        else closed();
       },
     })
     .on("body", { text: (t) => void (skipDepth === 0 && (bodyText += t.text)) });
@@ -214,6 +274,7 @@ export async function extractPage(html: string, pageUrl: string): Promise<PageFa
     canonical,
     h1: h1.slice(0, MAX_LIST).map(collapse),
     h2: h2.slice(0, MAX_LIST).map(collapse),
+    headingsWithResponsiveVariants: headingStates.filter((h) => h.variants > 1).length,
     links,
     images,
     jsonLdTypes: [...types],
