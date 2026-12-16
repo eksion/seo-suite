@@ -1,4 +1,4 @@
-# Getting a free Google key (PageSpeed Insights, and later Chrome real-visitor data)
+# Getting a free Google key (PageSpeed Insights and Chrome real-visitor data)
 
 Read these steps to the owner one or two at a time. The Google Cloud console is in English and its layout changes now and then; if a screen does not match, ask the owner what they see and look for the closest button. A free Google account is enough. No payment card is needed for these APIs.
 
@@ -6,7 +6,7 @@ Read these steps to the owner one or two at a time. The Google Cloud console is 
 
 1. **Open the console.** Go to https://console.cloud.google.com/ and sign in with the Google account the owner uses for the business. If it asks to accept terms, accept them.
 2. **Pick or create a project.** At the top left there is a project selector. If the owner already has a project, use it. Otherwise choose "New project", give it any name (for example `seo-suite`), and press Create. Wait until it is selected at the top.
-3. **Enable the API.** Open the menu, go to "APIs & Services", then "Library". Search for `PageSpeed Insights API`, open it, and press **Enable**. (For real-visitor history later, do the same for `Chrome UX Report API`.)
+3. **Enable the API.** Open the menu, go to "APIs & Services", then "Library". Search for `PageSpeed Insights API`, open it, and press **Enable**. For real-visitor data, do the same for `Chrome UX Report API`: it is a separate API, and a key that works for one gets "not allowed" from the other until it is enabled. One key can serve both.
 4. **Create the key.** Go to "APIs & Services", then "Credentials". Press "Create credentials", then "API key". A box shows the key: that text is the key. Do not paste it anywhere except the page SEO Suite opens.
 5. **Restrict the key (recommended).** In the same box press "Edit API key" (or open the key from the list). Under "API restrictions" choose "Restrict key" and tick `PageSpeed Insights API` (and `Chrome UX Report API` if enabled). Save. This way a leaked key can only do those things.
 6. **Copy it.** Use the copy button next to the key. Then come back and tell the agent the key is ready.

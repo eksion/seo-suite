@@ -4,7 +4,7 @@ import { safeFetch } from "../core/fetch.ts";
 import { createSecrets } from "../core/secrets.ts";
 import { CATALOG, findProvider } from "../providers/catalog.ts";
 import { createApiClient } from "../providers/http.ts";
-import { pagespeedVerifier } from "../tools/provider-tools.ts";
+import { verifierFor } from "../tools/provider-tools.ts";
 import { VERSION } from "../core/version.ts";
 import { serveStdio } from "../mcp/server.ts";
 import { ALL_TOOLS } from "../tools/definitions.ts";
@@ -52,7 +52,7 @@ export async function connectCommand(providerId: string | undefined, out: (s: st
   }
   const secrets = createSecrets();
   out(`${info.name}\n\n${info.gives}\n\nHow to get the key:\n${info.setup.map((s, i) => `  ${i + 1}. ${s}`).join("\n")}\n${info.setupUrl === null ? "" : `\nWhere: ${info.setupUrl}\n`}`);
-  const handle = await startWizard({ provider: info, secrets, verify: pagespeedVerifier(createApiClient()), openBrowser: openInBrowser });
+  const handle = await startWizard({ provider: info, secrets, verify: verifierFor(info.id, createApiClient()), openBrowser: openInBrowser });
   out(`\nA page is opening in your browser. If it does not, open this address on this computer:\n  ${handle.url}\n\nPaste the key there, not here. Waiting up to 10 minutes...`);
   const outcome = await handle.done;
   if (outcome.kind === "saved") {

@@ -22,7 +22,6 @@ export const PAGESPEED: ProviderInfo = {
   setupUrl: "https://console.cloud.google.com/apis/credentials",
 };
 
-/** Defined, not yet in the catalog: its adapter is not built. Added to CATALOG when it is. */
 export const CRUX: ProviderInfo = {
   id: "crux",
   name: "Chrome UX Report (real-visitor data)",
@@ -33,7 +32,7 @@ export const CRUX: ProviderInfo = {
   limits: "Free, 150 queries per minute per Google Cloud project (Google's documentation). Only pages and sites with enough Chrome traffic have data; small sites often have none.",
   secrets: ["api_key"],
   setup: [
-    "Use the same Google Cloud project and key as PageSpeed, or make a new key.",
+    "Use the same Google Cloud project and key as PageSpeed (one key can serve both), or make a new key.",
     "Open Library, find \"Chrome UX Report API\" and press Enable.",
     "Make sure the key is allowed to call the Chrome UX Report API.",
     "Ask your agent to start the connection and paste the key on the page that opens.",
@@ -42,11 +41,10 @@ export const CRUX: ProviderInfo = {
 };
 
 /** Providers implemented so far. The planned ones (Search Console, Bing, IndexNow, Common Crawl, paid adapters) are added as they are built. */
-export const CATALOG: readonly ProviderInfo[] = [PAGESPEED];
+export const CATALOG: readonly ProviderInfo[] = [PAGESPEED, CRUX];
 
 /** Known and planned, but not built yet. Listed so the user can see what exists on the roadmap; none of these can be connected today. */
 export const PLANNED: readonly { readonly id: string; readonly name: string; readonly needs: "none" | "api_key" | "oauth"; readonly cost: "free" | "free_with_limits" | "paid" }[] = [
-  { id: "crux", name: "Chrome UX Report (real-visitor history)", needs: "api_key", cost: "free_with_limits" },
   { id: "gsc", name: "Google Search Console", needs: "oauth", cost: "free" },
   { id: "bing_webmaster", name: "Bing Webmaster Tools", needs: "api_key", cost: "free" },
   { id: "indexnow", name: "IndexNow", needs: "api_key", cost: "free" },

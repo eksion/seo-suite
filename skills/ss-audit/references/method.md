@@ -82,6 +82,9 @@ Things neither `counts` nor `checks` cover (for example a broken link's source p
 - Real-visitor data that is `unavailable` means Google has too little traffic data for the page; say that, and do not call the page fast or slow from it.
 - A good Lighthouse score does not prove real visitors are happy, and a poor one is not by itself a ranking problem. Say so when the two disagree.
 - Treat a slow lab number as `needs_check` unless real-visitor data (`measured`) agrees.
+- `real_visitor_data` gives a `rating` per metric computed by code against Google's published thresholds. A metric passes when its 75th percentile is `good`. Quote the 75th percentile, the rating and the period; do not restate the thresholds from memory.
+- A history `trend` is computed by code. `unknown` means too little data and must not be reported as stable. `flat` means a change of 5 percent or less, even when the numbers moved a little.
+- Real-visitor data covers Chrome users who share usage statistics, over 28 days that end about two days ago. It cannot show what a fix made today did; say so.
 
 ## Things that are not findings
 

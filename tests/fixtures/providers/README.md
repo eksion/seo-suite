@@ -4,6 +4,7 @@ Each file is a real API response, trimmed to the fields the adapters read (the f
 
 - `psi-with-field-data.json`: PageSpeed Insights v5, mobile, `https://web.dev/`, recorded 2026-12-16. Has real-user data.
 - `psi-no-field-data.json`: PageSpeed Insights v5, mobile, recorded 2026-12-16 for a small business site, host rewritten to `site.example`. Its `loadingExperience` holds only `initial_url`: not enough real-user data.
-- `crux-*.json`: see the file header comments in `tests/crux.test.ts` for which are recorded and which are shaped from the documentation.
+- `crux-origin-phone.json`, `crux-url-phone.json`, `crux-history-origin.json`: Chrome UX Report API responses for `https://web.dev`, recorded 2026-12-16, trimmed to the metrics the adapter reads.
+- `crux-error-not-found.json` (a site with too little Chrome traffic, HTTP 404), `crux-error-invalid-url.json` (HTTP 400), `crux-error-api-not-enabled.json` (HTTP 403 before the API was enabled for the project): recorded.
 
 If a provider changes its response, record a new file here and let the contract test fail loudly.

@@ -7,6 +7,7 @@ import { createSecrets, type Secrets } from "../core/secrets.ts";
 import { CATALOG, findProvider, PLANNED } from "../providers/catalog.ts";
 import { classifyGoogleError } from "../providers/classify.ts";
 import { createApiClient, type ApiClient } from "../providers/http.ts";
+import { cruxStatus, runCrux, runCruxHistory, type FormFactor } from "../providers/crux.ts";
 import { pagespeedStatus, runPageSpeed } from "../providers/pagespeed.ts";
 import type { ProviderInfo, StatusReport } from "../providers/types.ts";
 import { result, type ToolDefinition, type ToolDeps } from "./types.ts";
@@ -23,7 +24,7 @@ const apiOf = (d: ToolDeps): ApiClient => d.api ?? (defaultApi ??= createApiClie
 const wizards = new Map<string, WizardHandle>();
 
 const statusOf = (p: ProviderInfo, secrets: Secrets): Promise<StatusReport> =>
-  p.id === "pagespeed" ? pagespeedStatus(secrets) : Promise.resolve({ status: "unavailable", hint: "This provider has no adapter yet." });
+  p.id === "pagespeed" ? pagespeedStatus(secrets) : p.id === "crux" ? cruxStatus(secrets) : Promise.resolve({ status: "unavailable", hint: "This provider has no adapter yet." });
 
 const PROBE_URL = "https://example.com/";
 
@@ -36,6 +37,17 @@ export function pagespeedVerifier(api: ApiClient): (key: string) => Promise<Veri
     return { ok: false, hint: classifyGoogleError(res, "PageSpeed Insights").hint };
   };
 }
+
+/** One real call that proves a Google key works with the Chrome UX Report API. Never echoes the key. */
+export function cruxVerifier(api: ApiClient): (key: string) => Promise<VerifyResult> {
+  return async (key) => {
+    const res = await api({ url: "https://chromeuxreport.googleapis.com/v1/records:queryRecord", method: "POST", headers: { "x-goog-api-key": key }, json: { origin: "https://web.dev", formFactor: "PHONE", metrics: ["largest_contentful_paint"] } });
+    if (res.status === 200) return { ok: true, note: "It was tested with one real Chrome UX Report call." };
+    return { ok: false, hint: classifyGoogleError(res, "Chrome UX Report").hint };
+  };
+}
+
+export const verifierFor = (id: string, api: ApiClient): ((key: string) => Promise<VerifyResult>) => (id === "crux" ? cruxVerifier(api) : pagespeedVerifier(api));
 
 // ---------------------------------------------------------------------------------------------- providers_list
 
@@ -93,7 +105,7 @@ const connectionBegin: ToolDefinition<typeof beginInput> = {
     const handle = await startWizard({
       provider: info,
       secrets: secretsOf(deps),
-      verify: pagespeedVerifier(apiOf(deps)),
+      verify: verifierFor(info.id, apiOf(deps)),
       openBrowser: deps.openBrowser === undefined ? openInBrowser : deps.openBrowser,
     });
     wizards.set(info.id, handle);
@@ -179,4 +191,71 @@ const pageSpeed: ToolDefinition<typeof speedInput> = {
   },
 };
 
-export const PROVIDER_TOOLS: readonly ToolDefinition[] = [providersList, connectionBegin, connectionRemove, pageSpeed] as readonly ToolDefinition[];
+// ---------------------------------------------------------------------------------------------- real-visitor data (CrUX)
+
+const visitorInput = z.object({
+  url: z.string().min(1).max(2048).describe("Full address of a page, or of the site's home page when scope is origin"),
+  scope: z.enum(["page", "origin"]).optional().describe("page = this exact URL; origin = every page of the site together (default origin)"),
+  device: z.enum(["phone", "desktop", "tablet", "all"]).optional().describe("Device class (default phone, which is what Google mostly ranks on)"),
+});
+
+const FORM: Record<"phone" | "desktop" | "tablet", FormFactor> = { phone: "PHONE", desktop: "DESKTOP", tablet: "TABLET" };
+const queryOf = (i: z.infer<typeof visitorInput>) => ({
+  target: { kind: i.scope === "page" ? ("url" as const) : ("origin" as const), value: i.url },
+  ...((i.device ?? "phone") === "all" ? {} : { formFactor: FORM[(i.device ?? "phone") as "phone" | "desktop" | "tablet"] }),
+});
+
+const realVisitorData: ToolDefinition<typeof visitorInput> = {
+  name: "real_visitor_data",
+  cli: ["visitors", "now"],
+  description:
+    "How real Chrome visitors experienced a page or a whole site over the last 28 days, from the Chrome UX Report: loading (LCP), responsiveness (INP), layout stability (CLS), first paint, server response, each with the 75th-percentile value, the share of visits in good / needs improvement / poor, and a rating computed by code against Google's published thresholds. Measured, not simulated. Small sites often have no data: that is reported as unavailable, never as zero. Needs a free Google key with the Chrome UX Report API enabled (connection_begin crux).",
+  input: visitorInput,
+  readOnly: false,
+  spendsQuota: true,
+  async run(input, deps) {
+    const out = await runCrux({ api: apiOf(deps), secrets: secretsOf(deps), ...(deps.now ? { now: deps.now } : {}) }, queryOf(input));
+    if (!out.ok) {
+      return result({ ok: false, status: out.failure === "invalid_input" ? "invalid_input" : "error", data: { reason: out.failure }, hint: out.hint, coverage: ["Real-visitor data was not returned."] });
+    }
+    return result({
+      ok: true,
+      status: "ok",
+      data: out.data,
+      coverage: [
+        `Real Chrome visits over ${out.data.period.from} to ${out.data.period.to} (28 days, about two days behind today), ${out.data.formFactor === "ALL" ? "all devices" : out.data.formFactor.toLowerCase()}.`,
+        "Only visitors on Chrome who share usage statistics are counted. Other browsers and devices are not.",
+        "Ratings use Google's published Core Web Vitals thresholds; a site passes a metric when its 75th percentile is rated good.",
+      ],
+    });
+  },
+};
+
+const realVisitorHistory: ToolDefinition<typeof visitorInput> = {
+  name: "real_visitor_history",
+  cli: ["visitors", "history"],
+  description:
+    "The weekly history (up to about 25 windows of 28 days) of real-visitor loading, responsiveness and layout stability for a page or site, from the Chrome UX Report, with a trend computed by code (last four windows against the four before). Use it to tell whether speed got better or worse after a change. Same key and limits as real_visitor_data; sites with too little traffic have no history.",
+  input: visitorInput,
+  readOnly: false,
+  spendsQuota: true,
+  async run(input, deps) {
+    const out = await runCruxHistory({ api: apiOf(deps), secrets: secretsOf(deps), ...(deps.now ? { now: deps.now } : {}) }, queryOf(input));
+    if (!out.ok) {
+      return result({ ok: false, status: out.failure === "invalid_input" ? "invalid_input" : "error", data: { reason: out.failure }, hint: out.hint, coverage: ["Real-visitor history was not returned."] });
+    }
+    const n = Math.max(...Object.values(out.data.series).map((s) => s?.length ?? 0));
+    return result({
+      ok: true,
+      status: "ok",
+      data: out.data,
+      coverage: [
+        `${n} windows of 28 days, oldest first. Windows overlap, so neighbouring values move slowly.`,
+        "A trend of \"unknown\" means there were fewer than eight windows with data, or gaps; it is not \"flat\".",
+        "Only Chrome visitors who share usage statistics are counted.",
+      ],
+    });
+  },
+};
+
+export const PROVIDER_TOOLS: readonly ToolDefinition[] = [providersList, connectionBegin, connectionRemove, pageSpeed, realVisitorData, realVisitorHistory] as readonly ToolDefinition[];

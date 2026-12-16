@@ -1,0 +1,7 @@
+{
+ "error": {
+  "code": 400,
+  "message": "invalid url: \"not-a-url\"",
+  "status": "INVALID_ARGUMENT"
+ }
+}
