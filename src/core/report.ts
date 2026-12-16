@@ -34,6 +34,19 @@ export function pickTop(findings: readonly Finding[]): Finding[] {
     .map(({ f }) => f);
 }
 
+export type PlanGroup = "now" | "schedule" | "decide";
+
+/** Sort actionable findings into plan groups by status and effort. Most severe first, original order on ties. No model judgement involved. */
+export function actionPlan(findings: readonly Finding[]): Record<PlanGroup, Finding[]> {
+  const out: Record<PlanGroup, Finding[]> = { now: [], schedule: [], decide: [] };
+  findings
+    .map((f, i) => ({ f, i }))
+    .filter(({ f }) => f.status !== "not_examined" && f.severity !== "info")
+    .sort((a, b) => SEVERITY_ORDER[a.f.severity] - SEVERITY_ORDER[b.f.severity] || a.i - b.i)
+    .forEach(({ f }) => out[f.status === "needs_check" ? "decide" : f.effort === "small" ? "now" : "schedule"].push(f));
+  return out;
+}
+
 function pagesLine(f: Finding, t: ReportText): string {
   const shown = f.scope.urls.slice(0, 5).join(", ");
   const more = f.scope.urls.length > 5 ? t.andMore(f.scope.urls.length - 5) : "";
@@ -88,6 +101,17 @@ export function renderReport({ doc, summary, version, language = "en" }: ReportI
   else for (const f of rest) out.push(`- ${plain(f.title)} (${t.status[f.status]}, ${t.severityWord[f.severity]}): ${countLine(f)}.`);
   out.push("");
 
+  out.push(`## ${t.sections.plan}`);
+  const plan = actionPlan(doc.findings);
+  const groups: [PlanGroup, string][] = [["now", t.plan.now], ["schedule", t.plan.schedule], ["decide", t.plan.decide]];
+  if (groups.every(([g]) => plan[g].length === 0)) out.push(t.plan.empty);
+  for (const [g, label] of groups) {
+    if (plan[g].length === 0) continue;
+    out.push(`**${label}**`);
+    plan[g].forEach((f, i) => out.push(`${i + 1}. ${t.plan.line(plain(f.title), f.scope.affected, f.scope.examined, t.severityWord[f.severity], f.effort)}`));
+    out.push("");
+  }
+
   out.push(`## ${t.sections.questions}`);
   if (uniqueQuestions.length === 0) out.push(t.none);
   else for (const q of uniqueQuestions) out.push(`- ${q}`);
@@ -110,6 +134,6 @@ export function renderReport({ doc, summary, version, language = "en" }: ReportI
 /** The sections a complete report must contain, in order. Tests and the tool use this to prove nothing is missing. */
 export const reportSections = (language: Language = "en"): readonly string[] => {
   const s = REPORT_TEXT[language].sections;
-  return [s.summary, s.first, s.also, s.questions, s.limits, s.method].map((x) => `## ${x}`);
+  return [s.summary, s.first, s.also, s.plan, s.questions, s.limits, s.method].map((x) => `## ${x}`);
 };
 export const REPORT_SECTIONS: readonly string[] = reportSections("en");

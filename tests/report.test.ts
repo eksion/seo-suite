@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { pickTop, renderReport, reportSections, REPORT_SECTIONS, MAX_TOP_FINDINGS } from "../src/core/report.ts";
+import { actionPlan, pickTop, renderReport, reportSections, REPORT_SECTIONS, MAX_TOP_FINDINGS } from "../src/core/report.ts";
 import { LANGUAGES, REPORT_TEXT } from "../src/core/report-text.ts";
 import { ALL_TOOLS } from "../src/tools/definitions.ts";
 import { validateFindingsV1, type FindingsDoc } from "../src/tools/schemas.ts";
@@ -202,4 +202,41 @@ describe("validateFindingsV1()", () => {
     const bad = validateFindingsV1({ ...doc(), findings: [finding({ evidence: [] })] }, TOOLS, new Date("2026-12-08T12:00:00Z"));
     expect(bad.ok).toBe(false);
   });
+});
+
+describe("actionPlan()", () => {
+  const f = (id: string, over: Partial<F>) => finding({ id, ...over });
+  test("proven + small effort goes to 'now', proven + more work to 'schedule', needs_check to 'decide'", () => {
+    const p = actionPlan([
+      f("a", { effort: "small" }),
+      f("b", { effort: "large" }),
+      f("c", { status: "needs_check", question: "Is it on purpose?", fix: null }),
+    ]);
+    expect(p.now.map((x) => x.id)).toEqual(["a"]);
+    expect(p.schedule.map((x) => x.id)).toEqual(["b"]);
+    expect(p.decide.map((x) => x.id)).toEqual(["c"]);
+  });
+  test("not_examined and info findings are not planned", () => {
+    const p = actionPlan([f("a", { status: "not_examined", evidence: [], fix: null, reason: "Blocked." }), f("b", { severity: "info" })]);
+    expect([...p.now, ...p.schedule, ...p.decide]).toEqual([]);
+  });
+  test("most severe first inside a group, original order on ties", () => {
+    const p = actionPlan([f("low1", { severity: "low" }), f("high", { severity: "high" }), f("low2", { severity: "low" })]);
+    expect(p.now.map((x) => x.id)).toEqual(["high", "low1", "low2"]);
+  });
+});
+
+describe("action plan section in the report", () => {
+  for (const language of LANGUAGES) {
+    test(`is rendered in ${language} with counts copied from the findings`, () => {
+      const md = renderReport({ doc: doc(), summary: "x", version: "0.0.0", language });
+      const t = REPORT_TEXT[language];
+      expect(md).toContain(`## ${t.sections.plan}`);
+      expect(md).toContain(t.plan.now);
+      expect(md).toContain(t.plan.line("Two service pages have the same title", 2, 40, t.severityWord.medium, "small"));
+    });
+    test(`says there is nothing to plan when there are no actionable findings (${language})`, () => {
+      expect(renderReport({ doc: doc({ findings: [] }), summary: "x", version: "0.0.0", language })).toContain(REPORT_TEXT[language].plan.empty);
+    });
+  }
 });

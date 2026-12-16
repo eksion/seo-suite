@@ -1,3 +1,4 @@
+import { REPORT_SECTIONS } from "../src/core/report.ts";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -711,7 +712,7 @@ describe("audit_save", () => {
       const r = await runTool(tool("audit_save"), { findings: doc({ findings: [finding({ title: "Title\n## Injected heading" })] }), summary: SUMMARY, confirm: true }, d);
       expect(r.ok).toBe(true);
       const md = await fs.readFile(path.join(dir, ".seo-suite", "artifacts", "audit", "2026-12-08", "report.md"), "utf8");
-      expect(md.split("\n").filter((l) => l.startsWith("## ")).length).toBe(6);
+      expect(md.split("\n").filter((l) => l.startsWith("## ")).length).toBe(REPORT_SECTIONS.length);
     });
   });
 

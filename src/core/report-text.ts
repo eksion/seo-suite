@@ -12,9 +12,18 @@ export interface ReportText {
     readonly summary: string;
     readonly first: string;
     readonly also: string;
+    readonly plan: string;
     readonly questions: string;
     readonly limits: string;
     readonly method: string;
+  };
+  /** Action plan wording: groups are chosen by code from status and effort. */
+  readonly plan: {
+    readonly now: string;
+    readonly schedule: string;
+    readonly decide: string;
+    readonly empty: string;
+    readonly line: (title: string, affected: number, examined: number, severity: string, effort: string) => string;
   };
   readonly noSummary: string;
   readonly nothingToDo: string;
@@ -52,9 +61,17 @@ export const REPORT_TEXT: Readonly<Record<Language, ReportText>> = {
       summary: "The short version",
       first: "Do these first",
       also: "Also worth knowing",
+      plan: "Action plan",
       questions: "Questions for you",
       limits: "What we could not look at",
       method: "How this check was made",
+    },
+    plan: {
+      now: "Do now (proven, small effort)",
+      schedule: "Schedule (proven, more work)",
+      decide: "Decide first (needs checking)",
+      empty: "No actions to plan.",
+      line: (title, a, e, sev, eff) => `${title}: ${a} of ${e} pages; severity ${sev}; effort ${eff}`,
     },
     noSummary: "No summary was written.",
     nothingToDo: "Nothing here needs action right now.",
@@ -92,9 +109,17 @@ export const REPORT_TEXT: Readonly<Record<Language, ReportText>> = {
       summary: "Ringkasan singkat",
       first: "Kerjakan ini dulu",
       also: "Perlu diketahui juga",
+      plan: "Rencana tindakan",
       questions: "Pertanyaan untuk Anda",
       limits: "Yang tidak bisa kami periksa",
       method: "Cara pemeriksaan ini dibuat",
+    },
+    plan: {
+      now: "Kerjakan sekarang (terbukti, usaha kecil)",
+      schedule: "Jadwalkan (terbukti, butuh lebih banyak kerja)",
+      decide: "Putuskan dulu (perlu dicek)",
+      empty: "Tidak ada tindakan untuk direncanakan.",
+      line: (title, a, e, sev, eff) => `${title}: ${a} dari ${e} halaman; tingkat ${sev}; usaha ${eff}`,
     },
     noSummary: "Ringkasan tidak ditulis.",
     nothingToDo: "Saat ini tidak ada yang perlu ditindaklanjuti.",
