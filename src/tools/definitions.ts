@@ -16,6 +16,8 @@ import { runAuditChecks } from "../core/audit-checks.ts";
 import { brokenLinks, siteWideTotals } from "../core/site-wide.ts";
 import { THIN_WORDS } from "../core/onpage.ts";
 import { defaultTlsProbe } from "../core/tls-probe.ts";
+import { pagespeedStatus } from "../providers/pagespeed.ts";
+import { defaultSecretsStore, PROVIDER_TOOLS } from "./provider-tools.ts";
 import { recallFlagged, rememberFlagged } from "./flagged.ts";
 import { entriesForSite, inScope, result, scopeKeyOf, siteKeyOf, type ToolDefinition, type ToolDeps } from "./types.ts";
 
@@ -159,6 +161,7 @@ const capabilities: ToolDefinition<typeof none> = {
   input: none,
   readOnly: true,
   async run(_in, deps) {
+    const pageSpeed = await pagespeedStatus(deps.secrets ?? defaultSecretsStore());
     return result({
       ok: true,
       status: "ok",
@@ -167,7 +170,7 @@ const capabilities: ToolDefinition<typeof none> = {
         version: VERSION,
         today: (deps.now?.() ?? new Date()).toISOString().slice(0, 10),
         tools: ALL_TOOLS.map((t) => ({ name: t.name, cli: `ss ${t.cli.join(" ")}`, readOnly: t.readOnly })),
-        connections: { searchConsole: "not_available_yet", pageSpeed: "not_available_yet" },
+        connections: { searchConsole: "not_available_yet", pageSpeed: pageSpeed.status },
         notes: ["Early development build: page inspection, robots checks and a local project store exist so far.", "JavaScript rendering is not available, so results describe raw HTML only.", "Saving data in a project always needs the user's agreement the first time.", "`today` is the UTC date; use it in file names and report dates instead of guessing."],
       },
       coverage: ["Static description of this build."],
@@ -181,8 +184,10 @@ const doctor: ToolDefinition<typeof none> = {
   description: "Check that SEO Suite itself works: runtime, network reachability and a self-test of the HTML reader. Never prints secrets.",
   input: none,
   readOnly: true,
-  async run() {
+  async run(_in, deps) {
     const checks: { name: string; ok: boolean; detail: string }[] = [];
+    const store = await (deps.secrets ?? defaultSecretsStore()).describe();
+    checks.push({ name: "key_storage", ok: true, detail: `${store.active === "keychain" ? "system keychain" : "encrypted file"}${store.skipped.length > 0 ? ` (keychain skipped: ${store.skipped[0]?.reason ?? "unavailable"})` : ""}. ${store.limit}` });
     checks.push({ name: "runtime", ok: true, detail: `${process.platform}/${process.arch}, version ${VERSION}` });
     try {
       const f = await extractPage('<html lang="en"><head><title>Self test</title></head><body><h1>Hello</h1><p>one two three</p></body></html>', "https://example.test/");
@@ -915,4 +920,4 @@ const baselineCompare: ToolDefinition<typeof baselineCompareInput> = {
   },
 };
 
-export const ALL_TOOLS: readonly ToolDefinition[] = [capabilities, doctor, pageInspect, robotsCheck, projectGet, projectUpdate, artifactSave, researchLogFind, researchLogAppend, siteCrawl, auditSave, baselineCreate, baselineCompare] as readonly ToolDefinition[];
+export const ALL_TOOLS: readonly ToolDefinition[] = [capabilities, doctor, pageInspect, robotsCheck, projectGet, projectUpdate, artifactSave, researchLogFind, researchLogAppend, siteCrawl, auditSave, baselineCreate, baselineCompare, ...PROVIDER_TOOLS] as readonly ToolDefinition[];

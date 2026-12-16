@@ -70,6 +70,12 @@ export interface ToolDeps {
   /** The user's project folder; the store lives in `<projectDir>/.seo-suite/`. Defaults to the working directory. */
   readonly projectDir?: string | undefined;
   readonly now?: (() => Date) | undefined;
+  /** Credential storage. Defaults to the real one (env, OS keychain, encrypted file). Only provider code reads values from it. */
+  readonly secrets?: import("../core/secrets.ts").Secrets | undefined;
+  /** HTTP client for vendor APIs. Defaults to the real one. Tests inject a fake. */
+  readonly api?: import("../providers/http.ts").ApiClient | undefined;
+  /** Opens the local connection page in the user's browser. null = never open one (tests, headless). Default: try to open. */
+  readonly openBrowser?: ((url: string) => void) | null | undefined;
   /** Certificate and protocol probe for the transport checks. Defaults to the real node:tls probe. */
   readonly tlsProbe?: import("../core/transport.ts").TlsProbe | undefined;
   /** Memory for this session. When absent, tools fall back to what the caller passes explicitly. */
@@ -85,6 +91,11 @@ export interface ToolDefinition<S extends z.ZodType = z.ZodType> {
   readonly input: S;
   /** True when the tool never writes outside the cache and never spends quota. */
   readonly readOnly: boolean;
+  /**
+   * True when the tool spends the user's request quota at a vendor but writes nothing on this machine.
+   * It is not read-only (it has a cost), and it needs no `confirm` per call: a budget guard (rule V7) will cap it instead.
+   */
+  readonly spendsQuota?: boolean;
   readonly run: (input: z.infer<S>, deps: ToolDeps) => Promise<ToolResult>;
 }
 

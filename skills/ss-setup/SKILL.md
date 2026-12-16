@@ -19,7 +19,7 @@ Write down who the business is and what it wants, once, so every later SEO Suite
 
 Use these SEO Suite tools by name. If your host shows them with a prefix, use the one that matches. If no tools are available, run the same names in a terminal as `ss <group> <tool>` (for example `ss project get`).
 
-`capabilities_get`, `project_get`, `page_inspect`, `project_update`.
+`capabilities_get`, `project_get`, `page_inspect`, `project_update`, `providers_list`.
 
 ## Steps
 
@@ -35,7 +35,7 @@ Use these SEO Suite tools by name. If your host shows them with a prefix, use th
 4. **Read it back.** Show the draft profile in plain Markdown and ask: "Is this right? What is missing or wrong?" Apply corrections. Do not save until the owner agrees with the content.
 5. **Save.** Ask the user's agreement to create the project folder if this is the first save, then call `project_update` with the profile as Markdown using exactly these `##` headings: `Offer`, `Buyers`, `Market`, `Language`, `Conversion`, `Avoid`. Set `confirm` to true only after the owner agreed. Write each section in the owner's own words as far as possible, short, no marketing language.
 6. **Check what came back.** If the result lists sections that are still empty (`missing` or a warning), tell the owner which ones and ask for them now or offer to come back later. A profile is complete only when `Offer`, `Market`, `Language` and `Conversion` all have real text.
-7. **Connections (optional).** Say in one sentence that SEO Suite can later use Google tools for real traffic data, that none is needed to start, and that it is fine to skip. Do not start any sign-in yourself. If `capabilities_get` shows a connection as not available, say so plainly and do not promise it. Never ask for a key in the chat.
+7. **Connections (optional).** Call `providers_list` and tell the owner in two or three sentences what could be switched on (for example a free Google key for page speed tests), that none is needed to start, and that it is fine to skip. If they want one, hand over to the `ss-connect` skill, which walks them through getting the key and connecting it. Do not start a connection yourself. Providers listed as planned cannot be connected yet: say so and do not promise them. Never ask for a key in the chat.
 8. **Close.** Tell the owner where the profile is saved (`profile.md` in the project folder), what is still empty if anything, and offer one next step that helps most (usually a site audit with `ss-audit`).
 
 ## What a good result looks like

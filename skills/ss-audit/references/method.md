@@ -76,9 +76,16 @@ Each evidence line names the tool and one fact from its result, in your own shor
 
 Things neither `counts` nor `checks` cover (for example a broken link's source page, or how a page looks) stay hand findings. If you notice one on inspected pages, report it with the sample rule above. Do not describe it as a site-wide count.
 
+## Speed numbers (when `page_speed` was used)
+
+- Every number comes from the tool, with its tier: `estimated` for the simulated load and for Lighthouse's time-saving estimates, `measured` for real-visitor data. Quote the tier in plain words ("in a test on Google's servers" vs "real Chrome visitors over the last 28 days").
+- Real-visitor data that is `unavailable` means Google has too little traffic data for the page; say that, and do not call the page fast or slow from it.
+- A good Lighthouse score does not prove real visitors are happy, and a poor one is not by itself a ranking problem. Say so when the two disagree.
+- Treat a slow lab number as `needs_check` unless real-visitor data (`measured`) agrees.
+
 ## Things that are not findings
 
-- Anything about rankings, traffic, keyword volume, backlinks, domain strength or page speed. These tools do not exist in this build; do not guess, and say they were not measured.
+- Anything about rankings, traffic, keyword volume, backlinks or domain strength. These tools do not exist in this build; do not guess, and say they were not measured. Page speed is only reported when `page_speed` returned it.
 - Anything that needs JavaScript rendering to judge.
 - Style preferences without a proven failure. Length checks such as `title-too-long` arrive as `needs_check` because the visible width depends on the device and the letters; keep them low and say so.
 
