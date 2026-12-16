@@ -6,6 +6,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { atomicWrite } from "./atomic.ts";
 
 export type SecretBackend = "env" | "keychain" | "file";
 
@@ -75,13 +76,6 @@ interface FileBox {
   readonly iv: string;
   readonly tag: string;
   readonly data: string;
-}
-
-async function atomicWrite(file: string, content: string): Promise<void> {
-  await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-  const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
-  await fs.writeFile(tmp, content, { mode: 0o600 });
-  await fs.rename(tmp, file);
 }
 
 async function loadKey(dir: string, create: boolean): Promise<Buffer | null> {

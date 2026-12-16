@@ -21,7 +21,7 @@ Help the owner switch on an extra data source, one at a time, without ever seein
 
 Use these SEO Suite tools by name. If your host shows them with a prefix, use the one that matches. If no tools are available, run the same names in a terminal as `ss <group> <tool>` (for example `ss providers`).
 
-`capabilities_get`, `providers_list`, `connection_begin`, `connection_remove`, `page_speed`, `real_visitor_data`.
+`capabilities_get`, `providers_list`, `connection_begin`, `connection_remove`, `page_speed`, `real_visitor_data`, `budget_get`, `budget_set`.
 
 ## Steps
 
@@ -31,7 +31,8 @@ Use these SEO Suite tools by name. If your host shows them with a prefix, use th
 4. **Start the connection.** When the owner says the key is ready, ask their agreement to open the page, then call `connection_begin` with `confirm` set to true. Tell them the page should open in their browser; if it did not, give them the `pageAddress` to open by hand. Tell them to paste the key there, press the button, and wait up to about 30 seconds. Then stop and wait for them to tell you it says "Connected".
 5. **Check.** Call `providers_list` again. The provider should now show `ready`. If it does not, ask what the page said and use `references/google-key.md` (section "When it fails").
 6. **Prove it works.** Offer one real use right away: `page_speed` on the owner's home page for the speed test, or `real_visitor_data` for the whole site for real-visitor numbers. Say it uses one request of their free quota. For real-visitor data, small sites often have none: say that is normal, not a fault of the connection.
-7. **Close.** Tell the owner where the key is kept (the `keyStorage` field of `providers_list`: the system keychain or an encrypted file on their computer), that they can disconnect any time (`connection_remove` with their agreement), and that deleting the key in the vendor's console is what stops it working everywhere.
+7. **Say the guard rail.** Tell the owner in one sentence that SEO Suite counts calls to free data sources on their computer and asks before going past a daily amount (`budget_get` shows the numbers), so a free quota is not used up by accident. Change the limits with `budget_set` only if the owner asks and agrees. The limits are SEO Suite's own, not the vendor's.
+8. **Close.** Tell the owner where the key is kept (the `keyStorage` field of `providers_list`: the system keychain or an encrypted file on their computer), that they can disconnect any time (`connection_remove` with their agreement), and that deleting the key in the vendor's console is what stops it working everywhere.
 
 ## What a good result looks like
 

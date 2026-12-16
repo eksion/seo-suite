@@ -142,3 +142,73 @@ describe("no tool can leak a stored key", () => {
     for (const o of outs) expect(JSON.stringify(o)).not.toContain(KEY);
   });
 });
+
+import { createGuard } from "../src/providers/budget.ts";
+
+describe("budget guard inside the tools", () => {
+  const withGuard = (api: ApiClient, secrets: Secrets) => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), "ss-guard-"));
+    dirs.push(d);
+    return { ...deps(secrets, api), guard: createGuard({ configDir: d, env: {} }), now: () => new Date("2026-12-16T09:00:00") } as ToolDeps;
+  };
+
+  test("a successful page_speed call is counted; a failed one (key missing) is not", async () => {
+    const d = withGuard(api(200, fx("psi-no-field-data.json")).api, mkSecrets(true));
+    await call("page_speed", { url: "https://site.example/" }, d);
+    const used = ((await call("budget_get", { provider: "pagespeed" }, d)).data as { budgets: { usedToday: number }[] }).budgets[0]?.usedToday;
+    expect(used).toBe(1);
+    const d2 = withGuard(api(200, {}).api, mkSecrets(false));
+    await call("page_speed", { url: "https://site.example/" }, d2);
+    expect(((await call("budget_get", { provider: "pagespeed" }, d2)).data as { budgets: { usedToday: number }[] }).budgets[0]?.usedToday).toBe(0);
+  });
+
+  test("after the soft limit page_speed asks for agreement and calls nothing; with confirm it goes ahead", async () => {
+    const { api: a, calls } = api(200, fx("psi-no-field-data.json"));
+    const d = withGuard(a, mkSecrets(true));
+    await call("budget_set", { provider: "pagespeed", confirmAfter: 2, dailyLimit: 5, confirm: true }, d);
+    await call("page_speed", { url: "https://site.example/" }, d);
+    await call("page_speed", { url: "https://site.example/" }, d);
+    const third = await call("page_speed", { url: "https://site.example/" }, d);
+    expect(third.status).toBe("confirmation_required");
+    expect(third.hint).toContain("agreement");
+    expect(calls).toHaveLength(2);
+    const fourth = await call("page_speed", { url: "https://site.example/", confirm: true }, d);
+    expect(fourth.ok).toBe(true);
+    expect(calls).toHaveLength(3);
+  });
+
+  test("past the hard limit nothing is called even with confirm", async () => {
+    const { api: a, calls } = api(200, fx("psi-no-field-data.json"));
+    const d = withGuard(a, mkSecrets(true));
+    await call("budget_set", { provider: "pagespeed", confirmAfter: 1, dailyLimit: 1, confirm: true }, d);
+    await call("page_speed", { url: "https://site.example/" }, d);
+    const r = await call("page_speed", { url: "https://site.example/", confirm: true }, d);
+    expect(r.ok).toBe(false);
+    expect(r.hint).toContain("daily limit");
+    expect(calls).toHaveLength(1);
+  });
+
+  test("budget_get with a plan says whether it is fine, needs agreement, or is refused, without calling a vendor", async () => {
+    const { api: a, calls } = api(200, {});
+    const d = withGuard(a, mkSecrets(true));
+    const v = async (planned: number) => ((await call("budget_get", { provider: "pagespeed", planned }, d)).data as { budgets: { verdict: string }[] }).budgets[0]?.verdict;
+    expect(await v(5)).toBe("ok_without_asking");
+    expect(await v(30)).toBe("needs_user_agreement");
+    expect(await v(500)).toBe("refused_over_daily_limit");
+    expect(calls).toHaveLength(0);
+  });
+
+  test("budget_set needs the user's agreement and rejects nonsense", async () => {
+    const d = withGuard(api(200, {}).api, mkSecrets(true));
+    expect((await call("budget_set", { provider: "pagespeed", confirmAfter: 5, dailyLimit: 9 }, d)).status).toBe("confirmation_required");
+    expect((await call("budget_set", { provider: "pagespeed", confirmAfter: 9, dailyLimit: 5, confirm: true }, d)).status).toBe("invalid_input");
+    expect((await call("budget_set", { provider: "nope", confirmAfter: 1, dailyLimit: 2, confirm: true }, d)).status).toBe("invalid_input");
+  });
+
+  test("providers_list shows today's use per provider", async () => {
+    const d = withGuard(api(200, fx("psi-no-field-data.json")).api, mkSecrets(true));
+    await call("page_speed", { url: "https://site.example/" }, d);
+    const p = ((await call("providers_list", {}, d)).data as { connectable: { id: string; todaysUse: { used: number } }[] }).connectable.find((x) => x.id === "pagespeed");
+    expect(p?.todaysUse.used).toBe(1);
+  });
+});

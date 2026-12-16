@@ -7,6 +7,7 @@ import { createSecrets, type Secrets } from "../core/secrets.ts";
 import { CATALOG, findProvider, PLANNED } from "../providers/catalog.ts";
 import { classifyGoogleError } from "../providers/classify.ts";
 import { createApiClient, type ApiClient } from "../providers/http.ts";
+import { createGuard, DEFAULT_BUDGETS, type Guard } from "../providers/budget.ts";
 import { cruxStatus, runCrux, runCruxHistory, type FormFactor } from "../providers/crux.ts";
 import { pagespeedStatus, runPageSpeed } from "../providers/pagespeed.ts";
 import type { ProviderInfo, StatusReport } from "../providers/types.ts";
@@ -19,6 +20,23 @@ export const defaultSecretsStore = (): Secrets => (defaultSecrets ??= createSecr
 const secretsOf = (d: ToolDeps): Secrets => d.secrets ?? defaultSecretsStore();
 let defaultApi: ApiClient | null = null;
 const apiOf = (d: ToolDeps): ApiClient => d.api ?? (defaultApi ??= createApiClient());
+
+let defaultGuard: Guard | null = null;
+const guardOf = (d: ToolDeps): Guard => d.guard ?? (defaultGuard ??= createGuard());
+const clock = (d: ToolDeps): Date => d.now?.() ?? new Date();
+
+/** Ask the guard before a vendor call. Returns a tool result to hand back when the call must not go ahead, or null when it may. */
+async function guarded(d: ToolDeps, provider: string, confirmFlag: boolean | undefined): Promise<ReturnType<typeof result> | null> {
+  const decision = await guardOf(d).check(provider, { confirm: confirmFlag === true, now: clock(d) });
+  if (decision.allow) return null;
+  return result({
+    ok: false,
+    status: decision.reason === "confirm" ? "confirmation_required" : "error",
+    data: { budget: decision.snapshot, reason: decision.reason },
+    hint: decision.hint,
+    coverage: ["Nothing was sent to the data source."],
+  });
+}
 
 /** One connection page per provider at a time: starting a second closes the first. */
 const wizards = new Map<string, WizardHandle>();
@@ -65,7 +83,8 @@ const providersList: ToolDefinition<typeof none> = {
     const connectable = await Promise.all(
       CATALOG.map(async (p) => {
         const s = await statusOf(p, secrets);
-        return { id: p.id, name: p.name, kind: p.kind, needs: p.needs, cost: p.cost, gives: p.gives, limits: p.limits, status: s.status, hint: s.hint, setupSteps: p.setup, setupUrl: p.setupUrl };
+        const b = await guardOf(deps).snapshot(p.id, clock(deps));
+        return { id: p.id, name: p.name, kind: p.kind, needs: p.needs, cost: p.cost, gives: p.gives, limits: p.limits, status: s.status, hint: s.hint, setupSteps: p.setup, setupUrl: p.setupUrl, ...(b === null ? {} : { todaysUse: { used: b.usedToday, askAfter: b.confirmAfter, dailyLimit: b.dailyLimit, unit: b.unit } }) };
       }),
     );
     const backend = await secrets.describe();
@@ -164,6 +183,7 @@ const connectionRemove: ToolDefinition<typeof removeInput> = {
 const speedInput = z.object({
   url: z.string().min(1).max(2048).describe("Full address of one page"),
   strategy: z.enum(["mobile", "desktop"]).optional().describe("Device to simulate (default mobile)"),
+  confirm,
 });
 
 const pageSpeed: ToolDefinition<typeof speedInput> = {
@@ -174,12 +194,15 @@ const pageSpeed: ToolDefinition<typeof speedInput> = {
   input: speedInput,
   readOnly: false,
   spendsQuota: true,
-  async run({ url, strategy }, deps) {
+  async run({ url, strategy, confirm: ok }, deps) {
+    const stop = await guarded(deps, "pagespeed", ok);
+    if (stop !== null) return stop;
     const out = await runPageSpeed({ api: apiOf(deps), secrets: secretsOf(deps), ...(deps.now ? { now: deps.now } : {}) }, url, strategy ?? "mobile");
     if (!out.ok) {
       const status = out.failure === "invalid_input" ? "invalid_input" : "error";
       return result({ ok: false, status, data: { reason: out.failure }, hint: out.hint, coverage: ["PageSpeed Insights was not run, or did not answer."] });
     }
+    await guardOf(deps).record("pagespeed", 1, clock(deps));
     const d = out.data;
     const coverage = [
       "One simulated page load on Google's servers. The numbers vary between runs and are not what real visitors saw (estimated).",
@@ -197,6 +220,7 @@ const visitorInput = z.object({
   url: z.string().min(1).max(2048).describe("Full address of a page, or of the site's home page when scope is origin"),
   scope: z.enum(["page", "origin"]).optional().describe("page = this exact URL; origin = every page of the site together (default origin)"),
   device: z.enum(["phone", "desktop", "tablet", "all"]).optional().describe("Device class (default phone, which is what Google mostly ranks on)"),
+  confirm,
 });
 
 const FORM: Record<"phone" | "desktop" | "tablet", FormFactor> = { phone: "PHONE", desktop: "DESKTOP", tablet: "TABLET" };
@@ -214,10 +238,13 @@ const realVisitorData: ToolDefinition<typeof visitorInput> = {
   readOnly: false,
   spendsQuota: true,
   async run(input, deps) {
+    const stop = await guarded(deps, "crux", input.confirm);
+    if (stop !== null) return stop;
     const out = await runCrux({ api: apiOf(deps), secrets: secretsOf(deps), ...(deps.now ? { now: deps.now } : {}) }, queryOf(input));
     if (!out.ok) {
       return result({ ok: false, status: out.failure === "invalid_input" ? "invalid_input" : "error", data: { reason: out.failure }, hint: out.hint, coverage: ["Real-visitor data was not returned."] });
     }
+    await guardOf(deps).record("crux", 1, clock(deps));
     return result({
       ok: true,
       status: "ok",
@@ -240,10 +267,13 @@ const realVisitorHistory: ToolDefinition<typeof visitorInput> = {
   readOnly: false,
   spendsQuota: true,
   async run(input, deps) {
+    const stop = await guarded(deps, "crux", input.confirm);
+    if (stop !== null) return stop;
     const out = await runCruxHistory({ api: apiOf(deps), secrets: secretsOf(deps), ...(deps.now ? { now: deps.now } : {}) }, queryOf(input));
     if (!out.ok) {
       return result({ ok: false, status: out.failure === "invalid_input" ? "invalid_input" : "error", data: { reason: out.failure }, hint: out.hint, coverage: ["Real-visitor history was not returned."] });
     }
+    await guardOf(deps).record("crux", 1, clock(deps));
     const n = Math.max(...Object.values(out.data.series).map((s) => s?.length ?? 0));
     return result({
       ok: true,
@@ -258,4 +288,62 @@ const realVisitorHistory: ToolDefinition<typeof visitorInput> = {
   },
 };
 
-export const PROVIDER_TOOLS: readonly ToolDefinition[] = [providersList, connectionBegin, connectionRemove, pageSpeed, realVisitorData, realVisitorHistory] as readonly ToolDefinition[];
+// ---------------------------------------------------------------------------------------------- budget_get / budget_set
+
+const budgetGetInput = z.object({
+  provider: z.string().min(1).max(40).optional().describe("Provider id, for example pagespeed. Omit to see all."),
+  planned: z.number().int().min(1).max(100_000).optional().describe("How many calls you intend to make now. Tells you whether the user must agree first."),
+});
+
+const budgetGet: ToolDefinition<typeof budgetGetInput> = {
+  name: "budget_get",
+  cli: ["budget"],
+  description:
+    "See today's use and the limits of each data source that spends a free quota, and, when you pass `planned`, whether that many calls would need the user's agreement or would be refused. Use it BEFORE a bulk job (for example speed tests on many pages) so the user hears the cost first. Read-only; calls no vendor. The limits are SEO Suite's own guard rails, not the vendor's quota.",
+  input: budgetGetInput,
+  readOnly: true,
+  async run({ provider, planned }, deps) {
+    const ids = provider === undefined ? Object.keys(DEFAULT_BUDGETS) : [provider];
+    if (ids.some((id) => DEFAULT_BUDGETS[id] === undefined)) {
+      return result({ ok: false, status: "invalid_input", data: null, hint: `No budget exists for that provider. Budgets exist for: ${Object.keys(DEFAULT_BUDGETS).join(", ")}.` });
+    }
+    const guard = guardOf(deps);
+    const rows = [];
+    for (const id of ids) {
+      const s = await guard.snapshot(id, clock(deps));
+      if (s === null) continue;
+      const verdict = planned === undefined ? null : s.usedToday + planned > s.dailyLimit ? "refused_over_daily_limit" : s.usedToday + planned > s.confirmAfter ? "needs_user_agreement" : "ok_without_asking";
+      rows.push({ provider: id, ...s, ...(planned === undefined ? {} : { planned, verdict }) });
+    }
+    return result({ ok: true, status: "ok", data: { budgets: rows }, coverage: ["Counted on this computer only. Calls made from another computer or another tool are not included, so the vendor's own quota page is the final word."] });
+  },
+};
+
+const budgetSetInput = z.object({
+  provider: z.string().min(1).max(40),
+  confirmAfter: z.number().int().min(1).max(100_000).describe("Calls per day after which every further call needs the user's agreement"),
+  dailyLimit: z.number().int().min(1).max(100_000).describe("Calls per day after which nothing is called"),
+  confirm,
+});
+
+const budgetSet: ToolDefinition<typeof budgetSetInput> = {
+  name: "budget_set",
+  cli: ["budget", "set"],
+  description: "Change the daily limits for one data source, after the user asked for it and agreed. This only changes SEO Suite's own guard rails on this computer; it does not change the vendor's quota.",
+  input: budgetSetInput,
+  readOnly: false,
+  async run({ provider, confirmAfter, dailyLimit, confirm: ok }, deps) {
+    if (DEFAULT_BUDGETS[provider] === undefined) return result({ ok: false, status: "invalid_input", data: null, hint: `No budget exists for that provider. Budgets exist for: ${Object.keys(DEFAULT_BUDGETS).join(", ")}.` });
+    if (ok !== true) {
+      return result({ ok: false, status: "confirmation_required", data: null, hint: `This changes how many ${provider} calls may be made per day on this computer. Ask the user, then call again with confirm set to true.` });
+    }
+    try {
+      await guardOf(deps).setLimits(provider, { confirmAfter, dailyLimit });
+    } catch (e) {
+      return result({ ok: false, status: "invalid_input", data: null, hint: e instanceof RangeError ? e.message : "The limits could not be saved." });
+    }
+    return result({ ok: true, status: "ok", data: await guardOf(deps).snapshot(provider, clock(deps)), coverage: ["The limits were saved on this computer."] });
+  },
+};
+
+export const PROVIDER_TOOLS: readonly ToolDefinition[] = [providersList, connectionBegin, connectionRemove, pageSpeed, realVisitorData, realVisitorHistory, budgetGet, budgetSet] as readonly ToolDefinition[];

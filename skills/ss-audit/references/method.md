@@ -86,6 +86,12 @@ Things neither `counts` nor `checks` cover (for example a broken link's source p
 - A history `trend` is computed by code. `unknown` means too little data and must not be reported as stable. `flat` means a change of 5 percent or less, even when the numbers moved a little.
 - Real-visitor data covers Chrome users who share usage statistics, over 28 days that end about two days ago. It cannot show what a fix made today did; say so.
 
+## Spending a free quota
+
+- Every call that uses a vendor's quota is counted on the owner's computer. Past a soft daily amount the tool answers `confirmation_required`; past a hard amount it refuses.
+- `confirm` means the OWNER agreed to those calls, not that you decided to continue. Ask in plain words how many calls you plan and why, wait for yes, then set it.
+- If a call was refused, report the page(s) as "not tested today because the daily guard limit was reached", not as a defect.
+
 ## Things that are not findings
 
 - Anything about rankings, traffic, keyword volume, backlinks or domain strength. These tools do not exist in this build; do not guess, and say they were not measured. Page speed is only reported when `page_speed` returned it.

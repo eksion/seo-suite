@@ -65,13 +65,13 @@ describe("tool catalog", () => {
   });
 
   test("only the store-writing tools are marked as not read-only", () => {
-    expect(ALL_TOOLS.filter((t) => !t.readOnly).map((t) => t.name).sort()).toEqual(["artifact_save", "audit_save", "baseline_create", "connection_begin", "connection_remove", "page_speed", "project_update", "real_visitor_data", "real_visitor_history", "research_log_append", "site_crawl"]);
+    expect(ALL_TOOLS.filter((t) => !t.readOnly).map((t) => t.name).sort()).toEqual(["artifact_save", "audit_save", "baseline_create", "budget_set", "connection_begin", "connection_remove", "page_speed", "project_update", "real_visitor_data", "real_visitor_history", "research_log_append", "site_crawl"]);
   });
 
-  test("every tool that writes accepts a confirm flag; read-only and quota-only tools do not", () => {
+  test("every tool that writes or spends quota accepts a confirm flag; read-only tools do not", () => {
     for (const t of ALL_TOOLS) {
       const props = ((t.input as unknown as { toJSONSchema(): { properties?: Record<string, unknown> } }).toJSONSchema().properties ?? {}) as Record<string, unknown>;
-      expect("confirm" in props).toBe(!t.readOnly && t.spendsQuota !== true);
+      expect("confirm" in props).toBe(!t.readOnly);
     }
   });
 });
