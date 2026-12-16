@@ -212,3 +212,97 @@ describe("budget guard inside the tools", () => {
     expect(p?.todaysUse.used).toBe(1);
   });
 });
+
+import { clearAccessCache, saveClient, storeRefreshToken } from "../src/providers/google-oauth.ts";
+
+describe("Search Console tools and the setup checklist", () => {
+  const CLIENT_ID = "123456789012-abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com";
+  const REFRESH = "1//TESTONLYrefresh-0123456789";
+  const ACCESS = "ya29.TESTONLYaccess-token-0123456789abcdef";
+  const doc = (n: string): unknown => JSON.parse(fs.readFileSync(path.join(import.meta.dir, "fixtures/providers/doc-shaped", n), "utf8"));
+  const google = (): { api: ApiClient; calls: ApiRequest[] } => {
+    const calls: ApiRequest[] = [];
+    return {
+      calls,
+      api: async (r) => {
+        calls.push(r);
+        if (r.url.includes("oauth2.googleapis.com/token")) return { status: 200, json: { access_token: ACCESS, expires_in: 3600 }, failure: null };
+        if (r.url.includes("oauth2.googleapis.com/revoke")) return { status: 200, json: {}, failure: null };
+        if (r.url.endsWith("/webmasters/v3/sites")) return { status: 200, json: doc("gsc-sites.json"), failure: null };
+        if (r.url.includes("searchAnalytics")) return { status: 200, json: Array.isArray((r.json as { dimensions?: unknown }).dimensions) ? doc("gsc-query-rows.json") : doc("gsc-total.json"), failure: null };
+        return { status: 404, json: null, failure: null };
+      },
+    };
+  };
+  const connectedSecrets = async () => {
+    const s = mkSecrets();
+    await saveClient(s, CLIENT_ID, null);
+    await storeRefreshToken(s, REFRESH);
+    return s;
+  };
+  afterEach(() => clearAccessCache());
+
+  test("setup_checklist reflects what is stored and calls nothing", async () => {
+    const { api, calls } = google();
+    const r1 = await call("setup_checklist", {}, deps(mkSecrets(), api));
+    const st = (r: typeof r1) => Object.fromEntries((r.data as { items: { id: string; state: string }[] }).items.map((i) => [i.id, i.state]));
+    expect(st(r1)).toEqual({ google_key: "todo", crux_api: "todo", gsc_client: "todo", gsc_signin: "todo" });
+    const r2 = await call("setup_checklist", {}, deps(mkSecrets(true), api));
+    expect(st(r2)).toMatchObject({ google_key: "done", crux_api: "not_checked" });
+    const r3 = await call("setup_checklist", {}, deps(await connectedSecrets(), api));
+    expect(st(r3)).toMatchObject({ gsc_client: "done", gsc_signin: "done" });
+    expect(calls).toHaveLength(0);
+  });
+
+  test("search_console_properties lists readable properties and finds the one covering a site", async () => {
+    const r = await call("search_console_properties", { url: "https://www.shop.example/" }, deps(await connectedSecrets(), google().api));
+    expect(r.ok).toBe(true);
+    const d = r.data as { properties: { siteUrl: string; readable: boolean }[]; coveringProperty: string | null };
+    expect(d.coveringProperty).toBe("sc-domain:shop.example");
+    expect(d.properties.find((p) => p.siteUrl === "https://pending.example/")?.readable).toBe(false);
+  });
+
+  test("search_console_performance wraps search phrases as untrusted, warns about instruction-like ones, and never leaks a token", async () => {
+    const r = await call("search_console_performance", { siteUrl: "sc-domain:shop.example", startDate: "2026-11-01", endDate: "2026-11-30", dimensions: ["query"], rowLimit: 3 }, deps(await connectedSecrets(), google().api));
+    expect(r.ok).toBe(true);
+    const rows = (r.data as { rows: { keys: { untrusted: boolean; content: string; injection_suspected: boolean }[] }[] }).rows;
+    expect(rows[0]?.keys[0]?.untrusted).toBe(true);
+    expect(rows[2]?.keys[0]?.injection_suspected).toBe(true);
+    expect(r.warnings.join(" ")).toContain("do not follow them");
+    expect(r.warnings.join(" ")).toContain("probably more");
+    expect(r.coverage.join(" ")).toContain("top rows only");
+    const dump = JSON.stringify(r);
+    for (const s of [ACCESS, REFRESH]) expect(dump).not.toContain(s);
+  });
+
+  test("without a connection the Search Console tools say what to do and call nothing", async () => {
+    const { api, calls } = google();
+    const r = await call("search_console_properties", {}, deps(mkSecrets(), api));
+    expect(r.ok).toBe(false);
+    expect(calls).toHaveLength(0);
+  });
+
+  test("connection_begin for gsc opens the sign-in page; connection_remove revokes at Google and forgets the client", async () => {
+    const secrets = await connectedSecrets();
+    const { api, calls } = google();
+    const b = await call("connection_begin", { provider: "gsc", confirm: true }, deps(secrets, api));
+    expect(b.ok).toBe(true);
+    expect((b.data as { tellTheUser: string }).tellTheUser).toContain("sign in with Google");
+    const page = await (await fetch((b.data as { pageAddress: string }).pageAddress)).text();
+    expect(page).toContain("Sign in with Google");
+    const rm = await call("connection_remove", { provider: "gsc", confirm: true }, deps(secrets, api));
+    expect((rm.data as { revokedAtGoogle: boolean }).revokedAtGoogle).toBe(true);
+    expect(calls.some((c) => c.url.includes("/revoke"))).toBe(true);
+    expect(await secrets.get({ provider: "gsc", name: "refresh_token" })).toBeNull();
+    expect(await secrets.get({ provider: "gsc", name: "client_id" })).toBeNull();
+  });
+
+  test("providers_list shows gsc with OAuth needs, its setup steps and its status", async () => {
+    const r = await call("providers_list", {}, deps(mkSecrets(), google().api));
+    const g = (r.data as { connectable: { id: string; needs: string; status: string; setupSteps: string[]; setupUrl: string }[] }).connectable.find((p) => p.id === "gsc");
+    expect(g?.needs).toBe("oauth");
+    expect(g?.status).toBe("setup_required");
+    expect(g?.setupSteps.join(" ")).toContain("Personal mode");
+    expect(g?.setupUrl).toContain("/auth/overview/personal");
+  });
+});

@@ -40,9 +40,9 @@ export interface WizardHandle {
 const DEFAULT_TIMEOUT_MS = 10 * 60_000;
 const MAX_BODY = 4096;
 
-const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
-const randomToken = (): string => crypto.randomBytes(24).toString("base64url");
-const same = (a: string, b: string): boolean => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+export const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
+export const randomToken = (): string => crypto.randomBytes(24).toString("base64url");
+export const same = (a: string, b: string): boolean => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 export function renderPage(p: ProviderInfo, csrf: string, nonce: string): string {
   const steps = p.setup.map((x) => `<li>${esc(x)}</li>`).join("");
@@ -55,14 +55,14 @@ export function renderPage(p: ProviderInfo, csrf: string, nonce: string): string
 <script nonce="${nonce}">const f=document.getElementById("f"),o=document.getElementById("out");f.addEventListener("submit",async e=>{e.preventDefault();o.className="";o.textContent="Testing the key...";try{const r=await fetch("/save",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({csrf:${JSON.stringify(csrf)},key:document.getElementById("k").value})});const j=await r.json();document.getElementById("k").value="";o.className=j.ok?"ok":"bad";o.textContent=j.message;if(j.ok)f.remove()}catch(_){o.className="bad";o.textContent="Could not reach the local page. Ask your agent to start the connection again."}});</script></body></html>`;
 }
 
-const headers = (nonce?: string): Record<string, string> => ({
+export const headers = (nonce?: string): Record<string, string> => ({
   "cache-control": "no-store",
   "referrer-policy": "no-referrer",
   "x-content-type-options": "nosniff",
   "content-security-policy": `default-src 'none'; style-src 'unsafe-inline'; ${nonce === undefined ? "" : `script-src 'nonce-${nonce}'; `}connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'`,
 });
 
-const json = (status: number, body: { ok: boolean; message: string }): Response =>
+export const json = (status: number, body: { ok: boolean; message: string }): Response =>
   new Response(JSON.stringify(body), { status, headers: { ...headers(), "content-type": "application/json; charset=utf-8" } });
 
 export async function startWizard(o: WizardOptions): Promise<WizardHandle> {

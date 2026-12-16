@@ -40,12 +40,33 @@ export const CRUX: ProviderInfo = {
   setupUrl: "https://console.cloud.google.com/apis/library/chromeuxreport.googleapis.com",
 };
 
+export const GSC: ProviderInfo = {
+  id: "gsc",
+  name: "Google Search Console",
+  kind: "official",
+  needs: "oauth",
+  cost: "free",
+  gives: "Your own site's clicks, impressions, click-through rate and average position in Google, by search phrase, page, country, device and date, for about the last 16 months. Read-only.",
+  limits: "Free. Google returns the top rows only (not every phrase), hides rare phrases for privacy, and shows data only for sites your Google account can see in Search Console. New sites may show nothing for days or weeks.",
+  secrets: ["client_id", "client_secret", "refresh_token"],
+  setup: [
+    "Make sure your site is added and verified in Google Search Console (search.google.com/search-console) with the Google account you will use here.",
+    "Open Google Cloud's Personal mode page (link below) while signed in with that SAME Google account. Personal mode means only you can use this sign-in client, and Google needs no review for it.",
+    "Choose or create a project, set Application type to \"Desktop app\", give it a name (for example SEO Suite), tick \"Use this client for an AI-powered agent\" if shown, accept the terms, and press Continue.",
+    "Copy the Client ID and the Client secret from the box that appears. The secret is shown only once; you can also press Download JSON and keep the file private.",
+    "In the same project open Library, search for \"Google Search Console API\" and press Enable.",
+    "Ask your agent to start the Search Console connection. A page opens on your computer: paste the Client ID and secret there (never in the chat), then press Sign in with Google and allow read-only access.",
+    "If Personal mode is not offered, or the site's Search Console access is on a different Google account, tell the agent: it will explain the longer route (a published External app).",
+  ],
+  // Link form taken from Google's own documentation (Workspace MCP guide, 2026-12-15). Its "apis" list is Workspace-specific, so it is left out.
+  setupUrl: "https://console.cloud.google.com/auth/overview/personal?clientType=desktop&isAgent=true",
+};
+
 /** Providers implemented so far. The planned ones (Search Console, Bing, IndexNow, Common Crawl, paid adapters) are added as they are built. */
-export const CATALOG: readonly ProviderInfo[] = [PAGESPEED, CRUX];
+export const CATALOG: readonly ProviderInfo[] = [PAGESPEED, CRUX, GSC];
 
 /** Known and planned, but not built yet. Listed so the user can see what exists on the roadmap; none of these can be connected today. */
 export const PLANNED: readonly { readonly id: string; readonly name: string; readonly needs: "none" | "api_key" | "oauth"; readonly cost: "free" | "free_with_limits" | "paid" }[] = [
-  { id: "gsc", name: "Google Search Console", needs: "oauth", cost: "free" },
   { id: "bing_webmaster", name: "Bing Webmaster Tools", needs: "api_key", cost: "free" },
   { id: "indexnow", name: "IndexNow", needs: "api_key", cost: "free" },
   { id: "common_crawl", name: "Common Crawl", needs: "none", cost: "free" },

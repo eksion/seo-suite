@@ -65,7 +65,7 @@ describe("tool catalog", () => {
   });
 
   test("only the store-writing tools are marked as not read-only", () => {
-    expect(ALL_TOOLS.filter((t) => !t.readOnly).map((t) => t.name).sort()).toEqual(["artifact_save", "audit_save", "baseline_create", "budget_set", "connection_begin", "connection_remove", "page_speed", "project_update", "real_visitor_data", "real_visitor_history", "research_log_append", "site_crawl"]);
+    expect(ALL_TOOLS.filter((t) => !t.readOnly).map((t) => t.name).sort()).toEqual(["artifact_save", "audit_save", "baseline_create", "budget_set", "connection_begin", "connection_remove", "page_speed", "project_update", "real_visitor_data", "real_visitor_history", "research_log_append", "search_console_performance", "search_console_properties", "site_crawl"]);
   });
 
   test("every tool that writes or spends quota accepts a confirm flag; read-only tools do not", () => {

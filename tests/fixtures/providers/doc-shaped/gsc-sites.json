@@ -1,0 +1,8 @@
+{
+ "siteEntry": [
+  { "siteUrl": "sc-domain:shop.example", "permissionLevel": "siteOwner" },
+  { "siteUrl": "https://blog.example/", "permissionLevel": "siteFullUser" },
+  { "siteUrl": "https://blog.example/id/", "permissionLevel": "siteRestrictedUser" },
+  { "siteUrl": "https://pending.example/", "permissionLevel": "siteUnverifiedUser" }
+ ]
+}

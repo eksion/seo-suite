@@ -47,6 +47,7 @@ export type CallFailure =
   | "api_not_enabled"
   | "quota_limited"
   | "not_found"
+  | "property_access_missing"
   | "unavailable"
   | "invalid_input";
 

@@ -28,6 +28,7 @@ export interface Snapshot extends Limits {
 export const DEFAULT_BUDGETS: Readonly<Record<string, Limits & { readonly unit: string }>> = {
   pagespeed: { unit: "requests", confirmAfter: 10, dailyLimit: 100 },
   crux: { unit: "requests", confirmAfter: 20, dailyLimit: 200 },
+  gsc: { unit: "requests", confirmAfter: 30, dailyLimit: 500 },
 };
 
 export type Decision =

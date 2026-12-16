@@ -7,6 +7,8 @@ export interface ApiRequest {
   readonly method?: "GET" | "POST";
   readonly headers?: Readonly<Record<string, string>>;
   readonly json?: unknown;
+  /** application/x-www-form-urlencoded body (OAuth token endpoint). Never logged. */
+  readonly form?: Readonly<Record<string, string>>;
   readonly timeoutMs?: number;
 }
 
@@ -24,7 +26,7 @@ const MAX_BYTES = 8_000_000;
 const DEFAULT_TIMEOUT_MS = 100_000;
 
 /** Hosts an adapter may talk to. An adapter that builds any other host is a bug, and fails closed. */
-export const ALLOWED_API_HOSTS: ReadonlySet<string> = new Set(["www.googleapis.com", "chromeuxreport.googleapis.com"]);
+export const ALLOWED_API_HOSTS: ReadonlySet<string> = new Set(["www.googleapis.com", "chromeuxreport.googleapis.com", "oauth2.googleapis.com", "searchconsole.googleapis.com"]);
 
 export function createApiClient(extraHosts: readonly string[] = []): ApiClient {
   const hosts = new Set([...ALLOWED_API_HOSTS, ...extraHosts]);
@@ -41,8 +43,13 @@ export function createApiClient(extraHosts: readonly string[] = []): ApiClient {
         method: req.method ?? "GET",
         redirect: "error",
         signal: AbortSignal.timeout(req.timeoutMs ?? DEFAULT_TIMEOUT_MS),
-        headers: { accept: "application/json", ...(req.json !== undefined ? { "content-type": "application/json" } : {}), ...req.headers },
-        ...(req.json !== undefined ? { body: JSON.stringify(req.json) } : {}),
+        headers: {
+          accept: "application/json",
+          ...(req.json !== undefined ? { "content-type": "application/json" } : {}),
+          ...(req.form !== undefined ? { "content-type": "application/x-www-form-urlencoded" } : {}),
+          ...req.headers,
+        },
+        ...(req.json !== undefined ? { body: JSON.stringify(req.json) } : req.form !== undefined ? { body: new URLSearchParams(req.form as Record<string, string>).toString() } : {}),
       });
       const text = await res.text();
       if (text.length > MAX_BYTES) return { status: res.status, json: null, failure: "too_large" };
