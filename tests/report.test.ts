@@ -226,6 +226,19 @@ describe("actionPlan()", () => {
   });
 });
 
+describe("site-level findings", () => {
+  for (const language of LANGUAGES) {
+    test(`do not say "N of M pages" (${language})`, () => {
+      const site = finding({ scope: { kind: "site", urls: ["https://k.test/"], affected: 1, examined: 40 } });
+      const md = renderReport({ doc: doc({ findings: [site] }), summary: "x", version: "0.0.0", language });
+      const t = REPORT_TEXT[language];
+      expect(md).toContain(t.siteLine);
+      expect(md).not.toContain(t.countLine(1, 40));
+      expect(md).toContain(t.plan.line("Two service pages have the same title", null, 40, t.severityWord.medium, "small"));
+    });
+  }
+});
+
 describe("action plan section in the report", () => {
   for (const language of LANGUAGES) {
     test(`is rendered in ${language} with counts copied from the findings`, () => {

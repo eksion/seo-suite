@@ -55,7 +55,7 @@ function pagesLine(f: Finding, t: ReportText): string {
 
 export function renderReport({ doc, summary, version, language = "en" }: ReportInput): string {
   const t = REPORT_TEXT[language];
-  const countLine = (f: Finding): string => t.countLine(f.scope.affected, f.scope.examined);
+  const countLine = (f: Finding): string => (f.scope.kind === "site" ? t.siteLine : t.countLine(f.scope.affected, f.scope.examined));
   const top = pickTop(doc.findings);
   const topIds = new Set(top.map((f) => f.id));
   const rest = doc.findings.filter((f) => !topIds.has(f.id) && f.status !== "not_examined");
@@ -108,7 +108,7 @@ export function renderReport({ doc, summary, version, language = "en" }: ReportI
   for (const [g, label] of groups) {
     if (plan[g].length === 0) continue;
     out.push(`**${label}**`);
-    plan[g].forEach((f, i) => out.push(`${i + 1}. ${t.plan.line(plain(f.title), f.scope.affected, f.scope.examined, t.severityWord[f.severity], f.effort)}`));
+    plan[g].forEach((f, i) => out.push(`${i + 1}. ${t.plan.line(plain(f.title), f.scope.kind === "site" ? null : f.scope.affected, f.scope.examined, t.severityWord[f.severity], f.effort)}`));
     out.push("");
   }
 

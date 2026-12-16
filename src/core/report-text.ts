@@ -23,7 +23,7 @@ export interface ReportText {
     readonly schedule: string;
     readonly decide: string;
     readonly empty: string;
-    readonly line: (title: string, affected: number, examined: number, severity: string, effort: string) => string;
+    readonly line: (title: string, affected: number | null, examined: number, severity: string, effort: string) => string;
   };
   readonly noSummary: string;
   readonly nothingToDo: string;
@@ -31,6 +31,8 @@ export interface ReportText {
   readonly none: string;
   readonly status: { readonly proven: string; readonly needs_check: string; readonly not_examined: string };
   readonly countLine: (affected: number, examined: number) => string;
+  /** For findings about the whole site (server or domain settings), where "N of M pages" would mislead. */
+  readonly siteLine: string;
   readonly andMore: (n: number) => string;
   readonly labels: {
     readonly found: string;
@@ -71,7 +73,7 @@ export const REPORT_TEXT: Readonly<Record<Language, ReportText>> = {
       schedule: "Schedule (proven, more work)",
       decide: "Decide first (needs checking)",
       empty: "No actions to plan.",
-      line: (title, a, e, sev, eff) => `${title}: ${a} of ${e} pages; severity ${sev}; effort ${eff}`,
+      line: (title, a, e, sev, eff) => `${title}: ${a === null ? "whole site" : `${a} of ${e} pages`}; severity ${sev}; effort ${eff}`,
     },
     noSummary: "No summary was written.",
     nothingToDo: "Nothing here needs action right now.",
@@ -79,6 +81,7 @@ export const REPORT_TEXT: Readonly<Record<Language, ReportText>> = {
     none: "None.",
     status: { proven: "proven", needs_check: "needs checking", not_examined: "not examined" },
     countLine: (a, e) => `${a} of the ${e} pages we examined`,
+    siteLine: "The whole site (a server or domain setting, not one page)",
     andMore: (n) => ` and ${n} more`,
     labels: {
       found: "What we found",
@@ -119,7 +122,7 @@ export const REPORT_TEXT: Readonly<Record<Language, ReportText>> = {
       schedule: "Jadwalkan (terbukti, butuh lebih banyak kerja)",
       decide: "Putuskan dulu (perlu dicek)",
       empty: "Tidak ada tindakan untuk direncanakan.",
-      line: (title, a, e, sev, eff) => `${title}: ${a} dari ${e} halaman; tingkat ${sev}; usaha ${eff}`,
+      line: (title, a, e, sev, eff) => `${title}: ${a === null ? "seluruh situs" : `${a} dari ${e} halaman`}; tingkat ${sev}; usaha ${eff}`,
     },
     noSummary: "Ringkasan tidak ditulis.",
     nothingToDo: "Saat ini tidak ada yang perlu ditindaklanjuti.",
@@ -127,6 +130,7 @@ export const REPORT_TEXT: Readonly<Record<Language, ReportText>> = {
     none: "Tidak ada.",
     status: { proven: "terbukti", needs_check: "perlu dicek", not_examined: "tidak diperiksa" },
     countLine: (a, e) => `${a} dari ${e} halaman yang kami periksa`,
+    siteLine: "Seluruh situs (pengaturan server atau domain, bukan satu halaman)",
     andMore: (n) => ` dan ${n} lainnya`,
     labels: {
       found: "Yang kami temukan",
